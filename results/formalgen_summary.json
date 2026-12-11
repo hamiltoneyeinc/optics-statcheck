@@ -1,0 +1,10 @@
+{
+  "upstream_tool_commit": "84c9d2a565a9c4be022d13d3ca33522b044030e4",
+  "vendor_clean": true,
+  "status": "passed",
+  "accepted": true,
+  "num_theorems": 25,
+  "num_axioms_audited": 51,
+  "digest_sha256": "6868f5ecd08a97436db8c25755766bc0a1896af9e101116f00327a56a595905b",
+  "axioms_only": []
+}

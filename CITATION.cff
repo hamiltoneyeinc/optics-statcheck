@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+title: "Optics Statcheck: Formal Verification of Published Eye-Care Calculations"
+message: "If you use this software, Lean 4 library, or audit protocol, please cite it as below."
+type: software
+authors:
+  - family-names: Hamilton
+    given-names: Christopher
+    name-suffix: "O.D."
+    affiliation: "Hamilton Eye, Brandon & Plant City, FL, USA"
+    email: "christopherhamiltonresearch@gmail.com"
+license: Apache-2.0
+version: "1.0.0"
+date-released: "2026-12-10"
+repository-code: "https://github.com/hamiltoneyeinc/optics-statcheck"
+keywords:
+  - meta-research
+  - formal-verification
+  - lean4
+  - ophthalmology
+  - optometry
+  - diagnostic-accuracy
+  - bland-altman

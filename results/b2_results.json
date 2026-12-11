@@ -1,0 +1,393 @@
+{
+  "schema": "b2.optics_statcheck.results.v3",
+  "generated_at_et": "2026-12-10",
+  "protocol_sha256_16": "80d0f6d0bfa056a3",
+  "solver_versions": {
+    "z3": "5.4.1",
+    "ortools": "9.15.6755"
+  },
+  "formal_verification": {
+    "lean_version": "4.33.1",
+    "lean_theorems_proved": 14,
+    "lean_axioms_only": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "formalgen_upstream_tool_commit": "84c9d2a5",
+    "formalgen_vendor_clean": true,
+    "formalgen_theorems": 25,
+    "formalgen_declarations_audited": 51,
+    "formalgen_certificate_sha256": "6868f5ecd08a97436db8c25755766bc0a1896af9e101116f00327a56a595905b",
+    "formalgen_axioms_only": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "formalgen_passed": true,
+    "ba_multiplier_band": [
+      1.88,
+      2.27
+    ]
+  },
+  "calibration": {
+    "unit_faults_caught": "24/24",
+    "unit_recall_ci95_lo_pct": 85.8,
+    "unit_fp": "0/24",
+    "xml_faults_caught": "20/20",
+    "xml_recall_ci95_lo_pct": 83.2,
+    "xml_fp": "0/20",
+    "xml_fp_ci95_hi_pct": 16.8,
+    "pooled_fp": "0/44",
+    "pooled_fp_ci95_hi_pct": 8.0
+  },
+  "stage_flow": {
+    "pmc_oa_fetched": 2069,
+    "excluded_reviews": 109,
+    "excluded_non_eye": 21,
+    "eye_care_primary_eligible": 1939,
+    "eye_care_with_xml_tables": 1865,
+    "total_eye_xml_tables": 6391,
+    "raw_checked_union": 305,
+    "sym_excluded_union": 61,
+    "retained_checked_union": 244,
+    "retained_family_sum": 246,
+    "retained_cross_family_overlap": 2,
+    "dual_flagged_overlap": 0,
+    "total_retained_quantitative_checks": 1667,
+    "per_family": {
+      "se": {
+        "raw_checked": 102,
+        "sym_excluded": 0,
+        "retained_n": 102,
+        "items_retained": 269,
+        "hard_unsat_k": 31,
+        "rate": {
+          "k": 31,
+          "n": 102,
+          "pct": 30.3922,
+          "ci_lo": 22.3124,
+          "ci_hi": 39.8952,
+          "pct_1d": "30.4",
+          "ci_1d": "22.3%\u201339.9%"
+        },
+        "unsigned_cyl_articles": 1
+      },
+      "diag_2x2": {
+        "raw_checked": 147,
+        "sym_excluded_cv_pooled": 59,
+        "retained_n": 88,
+        "items_retained": 696,
+        "raw_flagged_before_excl": 42,
+        "hard_unsat_k": 19,
+        "rate": {
+          "k": 19,
+          "n": 88,
+          "pct": 21.5909,
+          "ci_lo": 14.2808,
+          "ci_hi": 31.2775,
+          "pct_1d": "21.6",
+          "ci_1d": "14.3%\u201331.3%"
+        }
+      },
+      "bland_altman": {
+        "raw_checked": 58,
+        "sym_excluded_nonparam_or_cited": 2,
+        "retained_n": 56,
+        "items_retained": 702,
+        "raw_flagged_before_excl": 11,
+        "hard_unsat_k": 10,
+        "rate": {
+          "k": 10,
+          "n": 56,
+          "pct": 17.8571,
+          "ci_lo": 9.9999,
+          "ci_hi": 29.8412,
+          "pct_1d": "17.9",
+          "ci_1d": "10.0%\u201329.8%"
+        },
+        "sign_flip_articles": 4,
+        "malformed_token_articles": 1
+      },
+      "overall_union": {
+        "retained_n": 244,
+        "hard_unsat_k": 60,
+        "rate": {
+          "k": 60,
+          "n": 244,
+          "pct": 24.5902,
+          "ci_lo": 19.6084,
+          "ci_hi": 30.3596,
+          "pct_1d": "24.6",
+          "ci_1d": "19.6%\u201330.4%"
+        }
+      },
+      "circular_axis_parametric_mean": {
+        "across_all_primary_eye": {
+          "k": 19,
+          "n": 1939,
+          "pct": 0.9799,
+          "ci_lo": 0.6282,
+          "ci_hi": 1.5254,
+          "pct_1d": "1.0",
+          "ci_1d": "0.6%\u20131.5%"
+        },
+        "across_table_bearing_eye": {
+          "k": 19,
+          "n": 1865,
+          "pct": 1.0188,
+          "ci_lo": 0.6532,
+          "ci_hi": 1.5857,
+          "pct_1d": "1.0",
+          "ci_1d": "0.7%\u20131.6%"
+        },
+        "subset_within_se_checked": {
+          "k": 4,
+          "n": 102,
+          "pct": 3.9216,
+          "ci_lo": 1.5354,
+          "ci_hi": 9.6525,
+          "pct_1d": "3.9",
+          "ci_1d": "1.5%\u20139.7%"
+        },
+        "total_rows_flagged": 35
+      }
+    }
+  },
+  "materiality_strict_excess": {
+    "se_excess_ge_050D": 3,
+    "se_excess_ge_025D_secondary": 7,
+    "diag_single_npv_gap_ge_5pp": 8,
+    "diag_single_npv_gap_ge_10pp": 6,
+    "diag_uniform_shift_ge_2pp": 7,
+    "diag_uniform_shift_ge_5pp": 2,
+    "ba_rel_asym_ge_25pct": 5,
+    "ba_k_lt_1_excl_malformed": 3,
+    "ba_k_lt_1_values": [
+      0.286,
+      0.824,
+      0.971
+    ],
+    "ba_within_overlap": 1,
+    "ba_material_union": 7,
+    "cross_family_material_overlap": 0,
+    "total_material_unique_papers": 18,
+    "distinct_first_author_strings": 18,
+    "reconciliation_formula": "3 + 8 + (5 + 3 \u2212 1) \u2212 0 = 18"
+  },
+  "kill_gate_verdict": {
+    "formalgen_passed": true,
+    "min_100_retained_checked": true,
+    "min_15_hard_unsat_papers": true,
+    "min_5_material_author_strings": true,
+    "all_passed": true
+  },
+  "pseudonymized_cases": {
+    "se": [
+      {
+        "case_id": "Case B2-SE-01",
+        "era": "2015\u20132020",
+        "venue_tier": "Ophthalmology / Vision",
+        "min_raw_discrepancy_D": 8.3,
+        "min_irreconcilable_excess_D": 8.175,
+        "rounding_tol_D": 0.125
+      },
+      {
+        "case_id": "Case B2-SE-02",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "min_raw_discrepancy_D": 7.65,
+        "min_irreconcilable_excess_D": 7.6375,
+        "rounding_tol_D": 0.0125
+      },
+      {
+        "case_id": "Case B2-SE-03",
+        "era": "2021\u20132026",
+        "venue_tier": "Multidisciplinary / Clinical",
+        "min_raw_discrepancy_D": 0.575,
+        "min_irreconcilable_excess_D": 0.5625,
+        "rounding_tol_D": 0.0125
+      },
+      {
+        "case_id": "Case B2-SE-04",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "min_raw_discrepancy_D": 0.535,
+        "min_irreconcilable_excess_D": 0.4775,
+        "rounding_tol_D": 0.0575
+      },
+      {
+        "case_id": "Case B2-SE-05",
+        "era": "2021\u20132026",
+        "venue_tier": "Multidisciplinary / Clinical",
+        "min_raw_discrepancy_D": 0.45,
+        "min_irreconcilable_excess_D": 0.4375,
+        "rounding_tol_D": 0.0125
+      },
+      {
+        "case_id": "Case B2-SE-06",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "min_raw_discrepancy_D": 0.36,
+        "min_irreconcilable_excess_D": 0.3475,
+        "rounding_tol_D": 0.0125
+      },
+      {
+        "case_id": "Case B2-SE-07",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "min_raw_discrepancy_D": 0.33,
+        "min_irreconcilable_excess_D": 0.3175,
+        "rounding_tol_D": 0.0125
+      },
+      {
+        "case_id": "Case B2-SE-08",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "min_raw_discrepancy_D": 0.185,
+        "min_irreconcilable_excess_D": 0.1725,
+        "rounding_tol_D": 0.0125
+      }
+    ],
+    "diag_2x2": [
+      {
+        "case_id": "Case B2-2X2-01",
+        "era": "2021\u20132026",
+        "venue_tier": "General Medical",
+        "implied_npv_signed_gap_pp": 57.52,
+        "min_uniform_shift_pp": 12.89,
+        "opposite_side_of_dor_1": true
+      },
+      {
+        "case_id": "Case B2-2X2-02",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "implied_npv_signed_gap_pp": -27.96,
+        "min_uniform_shift_pp": 5.77,
+        "opposite_side_of_dor_1": false
+      },
+      {
+        "case_id": "Case B2-2X2-03",
+        "era": "2021\u20132026",
+        "venue_tier": "Multidisciplinary / Clinical",
+        "implied_npv_signed_gap_pp": -16.06,
+        "min_uniform_shift_pp": 3.52,
+        "opposite_side_of_dor_1": false
+      },
+      {
+        "case_id": "Case B2-2X2-04",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "implied_npv_signed_gap_pp": 15.5,
+        "min_uniform_shift_pp": 3.88,
+        "opposite_side_of_dor_1": false
+      },
+      {
+        "case_id": "Case B2-2X2-05",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "implied_npv_signed_gap_pp": -11.83,
+        "min_uniform_shift_pp": 2.54,
+        "opposite_side_of_dor_1": false
+      },
+      {
+        "case_id": "Case B2-2X2-06",
+        "era": "2021\u20132026",
+        "venue_tier": "General Medical",
+        "implied_npv_signed_gap_pp": -11.48,
+        "min_uniform_shift_pp": 4.06,
+        "opposite_side_of_dor_1": true
+      },
+      {
+        "case_id": "Case B2-2X2-07",
+        "era": "2015\u20132020",
+        "venue_tier": "Ophthalmology / Vision",
+        "implied_npv_signed_gap_pp": 8.1,
+        "min_uniform_shift_pp": 2.18,
+        "opposite_side_of_dor_1": false
+      },
+      {
+        "case_id": "Case B2-2X2-08",
+        "era": "2021\u20132026",
+        "venue_tier": "Multidisciplinary / Clinical",
+        "implied_npv_signed_gap_pp": 6.29,
+        "min_uniform_shift_pp": 1.4,
+        "opposite_side_of_dor_1": false
+      }
+    ],
+    "bland_altman": [
+      {
+        "case_id": "Case B2-BA-01",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "status": "HARD_UNSAT_BA_ASYMMETRY",
+        "symmetry_excess": 2.195,
+        "relative_asym_pct_of_halfwidth": 7.8,
+        "implied_k": 0.824
+      },
+      {
+        "case_id": "Case B2-BA-02",
+        "era": "2021\u20132026",
+        "venue_tier": "Multidisciplinary / Clinical",
+        "status": "HARD_UNSAT_BA_ASYMMETRY",
+        "symmetry_excess": 1.75,
+        "relative_asym_pct_of_halfwidth": 74.5,
+        "implied_k": null
+      },
+      {
+        "case_id": "Case B2-BA-03",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "status": "HARD_UNSAT_BA_ASYMMETRY",
+        "symmetry_excess": 0.765,
+        "relative_asym_pct_of_halfwidth": 805.8,
+        "implied_k": null
+      },
+      {
+        "case_id": "Case B2-BA-04",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "status": "HARD_UNSAT_BA_WIDTH",
+        "symmetry_excess": 0.0,
+        "relative_asym_pct_of_halfwidth": 0.0,
+        "implied_k": 0.286
+      },
+      {
+        "case_id": "Case B2-BA-05",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "status": "HARD_UNSAT_BA_ASYMMETRY",
+        "symmetry_excess": 0.354,
+        "relative_asym_pct_of_halfwidth": 62.7,
+        "implied_k": 2.016
+      },
+      {
+        "case_id": "Case B2-BA-06",
+        "era": "2021\u20132026",
+        "venue_tier": "Multidisciplinary / Clinical",
+        "status": "HARD_UNSAT_BA_ASYMMETRY",
+        "symmetry_excess": 0.315,
+        "relative_asym_pct_of_halfwidth": 190.9,
+        "implied_k": 0.971
+      },
+      {
+        "case_id": "Case B2-BA-07",
+        "era": "2021\u20132026",
+        "venue_tier": "Ophthalmology / Vision",
+        "status": "HARD_UNSAT_BA_ASYMMETRY",
+        "symmetry_excess": 0.205,
+        "relative_asym_pct_of_halfwidth": 47.1,
+        "implied_k": 3.954
+      },
+      {
+        "case_id": "Case B2-BA-08",
+        "era": "2015\u20132020",
+        "venue_tier": "Ophthalmology / Vision",
+        "status": "HARD_UNSAT_BA_ASYMMETRY",
+        "symmetry_excess": 0.185,
+        "relative_asym_pct_of_halfwidth": 20.6,
+        "implied_k": null
+      }
+    ]
+  }
+}

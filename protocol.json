@@ -1,0 +1,32 @@
+{
+  "schema": "breakthrough.protocol.v2",
+  "project_id": "B2",
+  "slug": "b2-optics-statcheck",
+  "frozen_at_et": "2026-12-10T15:18:00-05:00",
+  "corpus_queries": {
+    "refraction_astigmatism_iol": "((\"spherical equivalent\"[Title/Abstract] OR \"astigmatism\"[Title/Abstract] OR \"toric\"[Title/Abstract] OR \"cataract\"[Title/Abstract] OR \"myopia\"[Title/Abstract] OR \"LASIK\"[Title/Abstract] OR \"SMILE\"[Title/Abstract]) AND (\"sphere\"[All Fields] AND \"cylinder\"[All Fields] AND \"spherical equivalent\"[All Fields]) AND (\"ophthalmology\"[All Fields] OR \"optometry\"[All Fields] OR \"cornea\"[All Fields] OR \"intraocular lens\"[All Fields]) AND \"open access\"[Filter] AND 2015:2026[DP])",
+    "diagnostic_accuracy_eye_ai": "((\"diabetic retinopathy\"[Title/Abstract] OR \"glaucoma\"[Title/Abstract] OR \"keratoconus\"[Title/Abstract] OR \"macular degeneration\"[Title/Abstract] OR \"retinal\"[Title/Abstract] OR \"ophthalmology\"[Title/Abstract]) AND (\"sensitivity\"[All Fields] AND \"specificity\"[All Fields] AND \"positive predictive\"[All Fields] AND \"negative predictive\"[All Fields]) NOT \"meta-analysis\"[Title] NOT \"systematic review\"[Title] AND \"open access\"[Filter] AND 2015:2026[DP])",
+    "device_agreement_loa": "((\"Bland-Altman\"[Title/Abstract] OR \"limits of agreement\"[Title/Abstract]) AND (\"corneal\"[Title/Abstract] OR \"intraocular\"[Title/Abstract] OR \"axial length\"[Title/Abstract] OR \"keratometry\"[Title/Abstract] OR \"refraction\"[Title/Abstract] OR \"tonometry\"[Title/Abstract] OR \"biometer\"[Title/Abstract] OR \"Pentacam\"[Title/Abstract] OR \"OCT\"[Title/Abstract]) AND \"open access\"[Filter] AND 2015:2026[DP])"
+  },
+  "target_fetch_per_stratum": 700,
+  "calibration_gate": {
+    "unit_planted_faults": 24,
+    "unit_clean_controls": 24,
+    "xml_e2e_planted_faults": 20,
+    "xml_e2e_clean_controls": 20,
+    "min_xml_recall_count": 18,
+    "max_xml_false_positive_count": 1
+  },
+  "kill_gate": {
+    "min_eligible_papers_with_checked_tables": 100,
+    "min_confirmed_hard_unsat_papers": 15,
+    "min_independent_author_groups_with_material_shift": 5,
+    "material_shift_diopter": 0.50,
+    "material_shift_pct_points": 5.0,
+    "max_post_audit_false_positive_rate": 0.10
+  },
+  "ethical_reporting_policy": {
+    "public_preprint_naming": "Aggregate rates, journal/year breakdowns, and anonymized case IDs (Case B2-01..); zero public shaming prior to private author courtesy notification.",
+    "private_courtesy_packet": "Full SHA-pinned PMCIDs, DOIs, exact XML table witnesses, and corresponding-author draft emails stored strictly in PRIVATE-COURTESY/ (0700) behind Owner Human Gate."
+  }
+}

@@ -1,0 +1,18 @@
+import OpticsStatcheck.SphericalEquivalent
+import OpticsStatcheck.AstigmatismVector
+import OpticsStatcheck.DiagnosticGrid
+
+#print axioms OpticsStatcheck.se_transpose_invariant
+#print axioms OpticsStatcheck.cohort_se_linear
+#print axioms OpticsStatcheck.se_rounding_soundness
+#print axioms OpticsStatcheck.se_rounding_unsat_implies_contradiction
+#print axioms OpticsStatcheck.se_unsigned_cyl_discrepancy
+#print axioms OpticsStatcheck.se_dual_sign_unsat
+#print axioms OpticsStatcheck.pv_axis_pi_periodic
+#print axioms OpticsStatcheck.pv_norm_exact
+#print axioms OpticsStatcheck.axis_arithmetic_mean_orthogonal_witness
+#print axioms OpticsStatcheck.cohort_vector_cyl_le_scalar_mean
+#print axioms OpticsStatcheck.ratio_rounding_bounds
+#print axioms OpticsStatcheck.diagnostic_2x2_cross_identity
+#print axioms OpticsStatcheck.bland_altman_symmetry_soundness
+#print axioms OpticsStatcheck.bland_altman_width_soundness
