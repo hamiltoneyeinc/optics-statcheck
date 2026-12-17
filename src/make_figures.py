@@ -110,6 +110,15 @@ def is_exact_int(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def is_canonical_decimal(value, digits):
+    return (
+        isinstance(value, (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and round(value, digits) == value
+    )
+
+
 def wilson_bounds_pct(k, n, z=1.959963984540054):
     if n <= 0:
         return 0.0, 0.0, 0.0
@@ -126,7 +135,7 @@ def check_receipts():
         text = path.read_text(encoding="utf-8")
         require(not re.search(r"PMC\d{5,}|\b10\.\d{4,9}/", text), f"{path.name} contains an article identifier")
 
-    # Enforce exact integer types (excluding booleans and floats) on all count fields.
+    # Enforce exact integer types (excluding booleans and floats) on all count fields across all three JSON files.
     for mat_count_key in (
         "se_excess_ge_050D",
         "se_excess_ge_025D_secondary",
@@ -145,6 +154,28 @@ def check_receipts():
         require(is_exact_int(material[mat_count_key]), f"material[{mat_count_key}] must be an integer")
     for dist_count_key in ("diag_exact_pass_rows", "diag_unsat_rows", "diag_retained_rows_total"):
         require(is_exact_int(dist[dist_count_key]), f"dist[{dist_count_key}] must be an integer")
+    for pdata_int_key in (
+        "lean_theorems", "fg_theorems", "fg_decls", "n_excl_rev", "n_excl_noneye",
+        "n_raw_union", "n_sym_excl_union", "n_ret_union", "n_ret_fam_sum",
+        "n_ret_overlap", "n_dual_flag", "any_k", "any_n", "se_raw", "se_excl",
+        "se_n", "se_items", "se_k", "se_unsigned", "diag_raw", "diag_raw_flagged",
+        "diag_excl", "diag_n", "diag_items", "diag_k", "ba_raw", "ba_raw_flagged",
+        "ba_excl", "ba_n", "ba_items", "ba_k", "ba_signflip", "ba_malformed",
+        "axis_k", "axis_in_se_k", "axis_rows", "mat_se_050", "mat_se_025",
+        "mat_diag_5", "mat_diag_10", "mat_diag_u2", "mat_diag_u5", "mat_ba_asym",
+        "mat_ba_k", "mat_ba_ov", "mat_ba_union", "mat_cross_ov", "mat_total",
+        "mat_authors", "dor_pass_n", "dor_fail_n",
+    ):
+        require(is_exact_int(pdata[pdata_int_key]), f"paper_data[{pdata_int_key}] must be an integer")
+    for fam_name, fam_int_keys in (
+        ("overall_union", ("retained_n", "hard_unsat_k")),
+        ("se", ("raw_checked", "sym_excluded", "retained_n", "items_retained", "hard_unsat_k", "unsigned_cyl_articles")),
+        ("diag_2x2", ("raw_checked", "sym_excluded_cv_pooled", "retained_n", "items_retained", "raw_flagged_before_excl", "hard_unsat_k")),
+        ("bland_altman", ("raw_checked", "sym_excluded_nonparam_or_cited", "retained_n", "items_retained", "raw_flagged_before_excl", "hard_unsat_k", "sign_flip_articles", "malformed_token_articles")),
+        ("circular_axis_parametric_mean", ("total_rows_flagged",)),
+    ):
+        for fam_int_key in fam_int_keys:
+            require(is_exact_int(families[fam_name][fam_int_key]), f"families[{fam_name}][{fam_int_key}] must be an integer")
 
     # Paper-level rates and exact 95% Wilson bounds used in Figure 1 and paper_data.json.
     for name, prefix in (("overall_union", "any"), ("se", "se"), ("diag_2x2", "diag"), ("bland_altman", "ba")):
@@ -154,13 +185,13 @@ def check_receipts():
         require(rate["n"] == families[name]["retained_n"], f"{name}: retained count")
         require(0 <= rate["k"] <= rate["n"] and rate["n"] > 0, f"{name}: valid k/n bounds")
         pct, ci_lo, ci_hi = wilson_bounds_pct(rate["k"], rate["n"])
-        require(close(round(pct, 4), rate["pct"], 1e-9), f"{name}: rate")
-        require(close(round(ci_lo, 4), rate["ci_lo"], 1e-9), f"{name}: Wilson ci_lo")
-        require(close(round(ci_hi, 4), rate["ci_hi"], 1e-9), f"{name}: Wilson ci_hi")
+        require(is_canonical_decimal(rate["pct"], 4) and round(pct, 4) == rate["pct"], f"{name}: rate")
+        require(is_canonical_decimal(rate["ci_lo"], 4) and round(ci_lo, 4) == rate["ci_lo"], f"{name}: Wilson ci_lo")
+        require(is_canonical_decimal(rate["ci_hi"], 4) and round(ci_hi, 4) == rate["ci_hi"], f"{name}: Wilson ci_hi")
         require(rate["pct_1d"] == f"{pct:.1f}", f"{name}: formatted pct_1d")
         require(rate["ci_1d"] == f"{ci_lo:.1f}%\u2013{ci_hi:.1f}%", f"{name}: formatted ci_1d")
-        require(is_exact_int(pdata[f"{prefix}_k"]) and pdata[f"{prefix}_k"] == rate["k"], f"paper_data {prefix}_k")
-        require(is_exact_int(pdata[f"{prefix}_n"]) and pdata[f"{prefix}_n"] == rate["n"], f"paper_data {prefix}_n")
+        require(pdata[f"{prefix}_k"] == rate["k"], f"paper_data {prefix}_k")
+        require(pdata[f"{prefix}_n"] == rate["n"], f"paper_data {prefix}_n")
         require(pdata[f"{prefix}_pct"] == rate["pct_1d"], f"paper_data {prefix}_pct")
         require(pdata[f"{prefix}_ci"] == rate["ci_1d"], f"paper_data {prefix}_ci")
 
@@ -189,38 +220,42 @@ def check_receipts():
     require(sum(paper["n_flagged_rows"] for paper in diag) == dist["diag_unsat_rows"], "flagged diagnostic rows")
     require(dist["diag_exact_pass_rows"] + dist["diag_unsat_rows"] == dist["diag_retained_rows_total"], "diagnostic rows")
     require(dist["diag_retained_rows_total"] == families["diag_2x2"]["items_retained"], "retained diagnostic checks")
+    require(dist["diag_retained_rows_total"] == pdata["diag_items"], "paper_data diag_items")
     for paper in diag:
         require(paper["min_uniform_shift_pp"] > 0, "positive uniform shift")
         opposite = (paper["dor_sens_spec"] > 1) != (paper["dor_ppv_npv"] > 1)
         require(opposite == paper["opposite_side_of_dor_1"], "side of DOR = 1")
-    require(is_exact_int(pdata["dor_pass_n"]) and dist["diag_exact_pass_rows"] == pdata["dor_pass_n"], "paper_data dor_pass_n")
-    require(is_exact_int(pdata["dor_fail_n"]) and dist["diag_unsat_rows"] == pdata["dor_fail_n"], "paper_data dor_fail_n")
+    require(dist["diag_exact_pass_rows"] == pdata["dor_pass_n"], "paper_data dor_pass_n")
+    require(dist["diag_unsat_rows"] == pdata["dor_fail_n"], "paper_data dor_fail_n")
     for paper, case in zip(diag, cases["diag_2x2"]):
         for key in ("implied_npv_signed_gap_pp", "min_uniform_shift_pp"):
             require(close(paper[key], case[key], 0.005), f"{case['case_id']}: {key}")
         require(paper["opposite_side_of_dor_1"] == case["opposite_side_of_dor_1"], case["case_id"])
 
-    # Bland-Altman limits of agreement (canonical finalizer precision + exact order-independent multiset matching).
+    # Bland-Altman limits of agreement (exact canonical finalizer precision + order-independent multiset matching).
     require(len(ba_asym) == families["bland_altman"]["hard_unsat_k"], "number of flagged Bland-Altman papers")
     for value in ba_asym:
-        require(close(round(value, 1), value, 1e-9), "canonical 1-decimal ba_asym precision")
+        require(is_canonical_decimal(value, 1), "canonical 1-decimal ba_asym precision")
     for case in cases["bland_altman"]:
         asym = case["relative_asym_pct_of_halfwidth"]
-        require(close(round(asym, 1), asym, 1e-9), f"{case['case_id']}: canonical 1-decimal asymmetry precision")
+        require(is_canonical_decimal(asym, 1), f"{case['case_id']}: canonical 1-decimal asymmetry precision")
         if case["implied_k"] is not None:
-            require(close(round(case["implied_k"], 3), case["implied_k"], 1e-9), f"{case['case_id']}: canonical 3-decimal implied_k")
+            require(is_canonical_decimal(case["implied_k"], 3), f"{case['case_id']}: canonical 3-decimal implied_k")
     ba_null_cases = sum(1 for case in cases["bland_altman"] if case["implied_k"] is None)
     require(
         len(ba_k) <= len(ba_asym) - ba_null_cases,
         "finite implied ratios <= flagged BA papers minus null-ratio published cases",
     )
-    require(count_at_least(ba_asym, ASYM_THRESHOLD) == material["ba_rel_asym_ge_25pct"], "asymmetries >= 25%")
+    require(
+        count_at_least([round(value, 1) for value in ba_asym], ASYM_THRESHOLD) == material["ba_rel_asym_ge_25pct"],
+        "asymmetries >= 25%",
+    )
     below_one = sorted(value for value in ba_k if value < 1.0)
     require(len(below_one) == material["ba_k_lt_1_excl_malformed"], "implied ratios below 1")
     require(len(material["ba_k_lt_1_values"]) == len(below_one), "ba_k_lt_1_values length")
     for value, stored in zip(below_one, material["ba_k_lt_1_values"]):
-        require(close(round(stored, 3), stored, 1e-9), "canonical 3-decimal ba_k_lt_1_values")
-        require(close(round(value, 3), stored, 1e-9), "implied ratios below 1")
+        require(is_canonical_decimal(stored, 3), "canonical 3-decimal ba_k_lt_1_values")
+        require(round(value, 3) == stored, "implied ratios below 1")
     expected_ba_k_min = f"{below_one[0]:.3f}" if below_one else "N/A"
     expected_ba_k_max = f"{below_one[-1]:.3f}" if below_one else "N/A"
     require(pdata["ba_k_min_val"] == expected_ba_k_min, "paper_data ba_k_min_val")
