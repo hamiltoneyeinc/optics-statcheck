@@ -106,6 +106,10 @@ def count_at_least(values, threshold):
     return sum(value >= threshold for value in values)
 
 
+def is_exact_int(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
 def wilson_bounds_pct(k, n, z=1.959963984540054):
     if n <= 0:
         return 0.0, 0.0, 0.0
@@ -122,9 +126,30 @@ def check_receipts():
         text = path.read_text(encoding="utf-8")
         require(not re.search(r"PMC\d{5,}|\b10\.\d{4,9}/", text), f"{path.name} contains an article identifier")
 
+    # Enforce exact integer types (excluding booleans and floats) on all count fields.
+    for mat_count_key in (
+        "se_excess_ge_050D",
+        "se_excess_ge_025D_secondary",
+        "diag_single_npv_gap_ge_5pp",
+        "diag_single_npv_gap_ge_10pp",
+        "diag_uniform_shift_ge_2pp",
+        "diag_uniform_shift_ge_5pp",
+        "ba_rel_asym_ge_25pct",
+        "ba_k_lt_1_excl_malformed",
+        "ba_within_overlap",
+        "ba_material_union",
+        "cross_family_material_overlap",
+        "total_material_unique_papers",
+        "distinct_first_author_strings",
+    ):
+        require(is_exact_int(material[mat_count_key]), f"material[{mat_count_key}] must be an integer")
+    for dist_count_key in ("diag_exact_pass_rows", "diag_unsat_rows", "diag_retained_rows_total"):
+        require(is_exact_int(dist[dist_count_key]), f"dist[{dist_count_key}] must be an integer")
+
     # Paper-level rates and exact 95% Wilson bounds used in Figure 1 and paper_data.json.
     for name, prefix in (("overall_union", "any"), ("se", "se"), ("diag_2x2", "diag"), ("bland_altman", "ba")):
         rate = families[name]["rate"]
+        require(is_exact_int(rate["k"]) and is_exact_int(rate["n"]), f"{name}: integer k/n")
         require(rate["k"] == families[name]["hard_unsat_k"], f"{name}: flagged count")
         require(rate["n"] == families[name]["retained_n"], f"{name}: retained count")
         require(0 <= rate["k"] <= rate["n"] and rate["n"] > 0, f"{name}: valid k/n bounds")
@@ -134,8 +159,8 @@ def check_receipts():
         require(close(round(ci_hi, 4), rate["ci_hi"], 1e-9), f"{name}: Wilson ci_hi")
         require(rate["pct_1d"] == f"{pct:.1f}", f"{name}: formatted pct_1d")
         require(rate["ci_1d"] == f"{ci_lo:.1f}%\u2013{ci_hi:.1f}%", f"{name}: formatted ci_1d")
-        require(pdata[f"{prefix}_k"] == rate["k"], f"paper_data {prefix}_k")
-        require(pdata[f"{prefix}_n"] == rate["n"], f"paper_data {prefix}_n")
+        require(is_exact_int(pdata[f"{prefix}_k"]) and pdata[f"{prefix}_k"] == rate["k"], f"paper_data {prefix}_k")
+        require(is_exact_int(pdata[f"{prefix}_n"]) and pdata[f"{prefix}_n"] == rate["n"], f"paper_data {prefix}_n")
         require(pdata[f"{prefix}_pct"] == rate["pct_1d"], f"paper_data {prefix}_pct")
         require(pdata[f"{prefix}_ci"] == rate["ci_1d"], f"paper_data {prefix}_ci")
 
@@ -159,6 +184,8 @@ def check_receipts():
     require(count_at_least(gaps, NPV_THRESHOLDS[1]) == material["diag_single_npv_gap_ge_10pp"], "NPV gaps >= 10 pp")
     require(count_at_least(shifts, SHIFT_THRESHOLDS[0]) == material["diag_uniform_shift_ge_2pp"], "shifts >= 2 pp")
     require(count_at_least(shifts, SHIFT_THRESHOLDS[1]) == material["diag_uniform_shift_ge_5pp"], "shifts >= 5 pp")
+    for paper in diag:
+        require(is_exact_int(paper["n_flagged_rows"]) and paper["n_flagged_rows"] > 0, "positive integer n_flagged_rows")
     require(sum(paper["n_flagged_rows"] for paper in diag) == dist["diag_unsat_rows"], "flagged diagnostic rows")
     require(dist["diag_exact_pass_rows"] + dist["diag_unsat_rows"] == dist["diag_retained_rows_total"], "diagnostic rows")
     require(dist["diag_retained_rows_total"] == families["diag_2x2"]["items_retained"], "retained diagnostic checks")
@@ -166,15 +193,22 @@ def check_receipts():
         require(paper["min_uniform_shift_pp"] > 0, "positive uniform shift")
         opposite = (paper["dor_sens_spec"] > 1) != (paper["dor_ppv_npv"] > 1)
         require(opposite == paper["opposite_side_of_dor_1"], "side of DOR = 1")
-    require(dist["diag_exact_pass_rows"] == pdata["dor_pass_n"], "paper_data dor_pass_n")
-    require(dist["diag_unsat_rows"] == pdata["dor_fail_n"], "paper_data dor_fail_n")
+    require(is_exact_int(pdata["dor_pass_n"]) and dist["diag_exact_pass_rows"] == pdata["dor_pass_n"], "paper_data dor_pass_n")
+    require(is_exact_int(pdata["dor_fail_n"]) and dist["diag_unsat_rows"] == pdata["dor_fail_n"], "paper_data dor_fail_n")
     for paper, case in zip(diag, cases["diag_2x2"]):
         for key in ("implied_npv_signed_gap_pp", "min_uniform_shift_pp"):
             require(close(paper[key], case[key], 0.005), f"{case['case_id']}: {key}")
         require(paper["opposite_side_of_dor_1"] == case["opposite_side_of_dor_1"], case["case_id"])
 
-    # Bland-Altman limits of agreement (exact order-independent multiset matching at finalizer precision).
+    # Bland-Altman limits of agreement (canonical finalizer precision + exact order-independent multiset matching).
     require(len(ba_asym) == families["bland_altman"]["hard_unsat_k"], "number of flagged Bland-Altman papers")
+    for value in ba_asym:
+        require(close(round(value, 1), value, 1e-9), "canonical 1-decimal ba_asym precision")
+    for case in cases["bland_altman"]:
+        asym = case["relative_asym_pct_of_halfwidth"]
+        require(close(round(asym, 1), asym, 1e-9), f"{case['case_id']}: canonical 1-decimal asymmetry precision")
+        if case["implied_k"] is not None:
+            require(close(round(case["implied_k"], 3), case["implied_k"], 1e-9), f"{case['case_id']}: canonical 3-decimal implied_k")
     ba_null_cases = sum(1 for case in cases["bland_altman"] if case["implied_k"] is None)
     require(
         len(ba_k) <= len(ba_asym) - ba_null_cases,
@@ -185,6 +219,7 @@ def check_receipts():
     require(len(below_one) == material["ba_k_lt_1_excl_malformed"], "implied ratios below 1")
     require(len(material["ba_k_lt_1_values"]) == len(below_one), "ba_k_lt_1_values length")
     for value, stored in zip(below_one, material["ba_k_lt_1_values"]):
+        require(close(round(stored, 3), stored, 1e-9), "canonical 3-decimal ba_k_lt_1_values")
         require(close(round(value, 3), stored, 1e-9), "implied ratios below 1")
     expected_ba_k_min = f"{below_one[0]:.3f}" if below_one else "N/A"
     expected_ba_k_max = f"{below_one[-1]:.3f}" if below_one else "N/A"
@@ -205,35 +240,35 @@ def check_receipts():
     # and unpublished remaining-paper pigeonhole capacity.
     n_unpub = len(ba_asym) - len(cases["bland_altman"])
     unpub_finite_k = len(ba_k) - sum(1 for case in cases["bland_altman"] if case["implied_k"] is not None)
-    pub_ba_asym = sum(1 for case in cases["bland_altman"] if case["relative_asym_pct_of_halfwidth"] >= ASYM_THRESHOLD)
+    pub_ba_asym = sum(1 for case in cases["bland_altman"] if round(case["relative_asym_pct_of_halfwidth"], 1) >= ASYM_THRESHOLD)
     unpub_ba_asym = material["ba_rel_asym_ge_25pct"] - pub_ba_asym
     require(0 <= unpub_ba_asym <= n_unpub, "unpublished BA asymmetry count bounds")
 
     strict_pub_k_hi = sum(
         1
         for case in cases["bland_altman"]
-        if case["relative_asym_pct_of_halfwidth"] >= ASYM_THRESHOLD
+        if round(case["relative_asym_pct_of_halfwidth"], 1) >= ASYM_THRESHOLD
         and case["implied_k"] is not None
         and round(case["implied_k"], 3) < 1.0
     )
     strict_pub_k_lo = sum(
         1
         for case in cases["bland_altman"]
-        if case["relative_asym_pct_of_halfwidth"] < ASYM_THRESHOLD
+        if round(case["relative_asym_pct_of_halfwidth"], 1) < ASYM_THRESHOLD
         and case["implied_k"] is not None
         and round(case["implied_k"], 3) < 1.0
     )
     eq1_pub_hi = sum(
         1
         for case in cases["bland_altman"]
-        if case["relative_asym_pct_of_halfwidth"] >= ASYM_THRESHOLD
+        if round(case["relative_asym_pct_of_halfwidth"], 1) >= ASYM_THRESHOLD
         and case["implied_k"] is not None
         and round(case["implied_k"], 3) == 1.0
     )
     eq1_pub_lo = sum(
         1
         for case in cases["bland_altman"]
-        if case["relative_asym_pct_of_halfwidth"] < ASYM_THRESHOLD
+        if round(case["relative_asym_pct_of_halfwidth"], 1) < ASYM_THRESHOLD
         and case["implied_k"] is not None
         and round(case["implied_k"], 3) == 1.0
     )
@@ -293,7 +328,7 @@ def check_receipts():
         ("mat_total", "total_material_unique_papers"),
         ("mat_authors", "distinct_first_author_strings"),
     ):
-        require(pdata[pdata_key] == material[mat_key], f"paper_data {pdata_key}")
+        require(is_exact_int(pdata[pdata_key]) and pdata[pdata_key] == material[mat_key], f"paper_data {pdata_key}")
 
 
 def add_axes_inches(fig, left, bottom, width, height):
