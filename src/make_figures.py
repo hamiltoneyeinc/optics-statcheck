@@ -167,6 +167,17 @@ def check_receipts():
         "mat_authors", "dor_pass_n", "dor_fail_n",
     ):
         require(is_exact_int(pdata[pdata_int_key]), f"paper_data[{pdata_int_key}] must be an integer")
+    for sf_int_key in (
+        "pmc_oa_fetched", "excluded_reviews", "excluded_non_eye",
+        "eye_care_primary_eligible", "eye_care_with_xml_tables",
+        "total_eye_xml_tables", "raw_checked_union", "sym_excluded_union",
+        "retained_checked_union", "retained_family_sum",
+        "retained_cross_family_overlap", "dual_flagged_overlap",
+        "total_retained_quantitative_checks",
+    ):
+        require(is_exact_int(results["stage_flow"][sf_int_key]), f"stage_flow[{sf_int_key}] must be an integer")
+    for fv_int_key in ("lean_theorems_proved", "formalgen_theorems", "formalgen_declarations_audited"):
+        require(is_exact_int(results["formal_verification"][fv_int_key]), f"formal_verification[{fv_int_key}] must be an integer")
     for fam_name, fam_int_keys in (
         ("overall_union", ("retained_n", "hard_unsat_k")),
         ("se", ("raw_checked", "sym_excluded", "retained_n", "items_retained", "hard_unsat_k", "unsigned_cyl_articles")),
@@ -176,6 +187,27 @@ def check_receipts():
     ):
         for fam_int_key in fam_int_keys:
             require(is_exact_int(families[fam_name][fam_int_key]), f"families[{fam_name}][{fam_int_key}] must be an integer")
+
+    # Circular-axis nested Wilson records and paper_data.json mirrors.
+    axis_fam = families["circular_axis_parametric_mean"]
+    require(axis_fam["total_rows_flagged"] == pdata["axis_rows"], "paper_data axis_rows")
+    for sub_key, p_k, p_pct, p_ci in (
+        ("across_all_primary_eye", "axis_k", "axis_all_pct", "axis_all_ci"),
+        ("across_table_bearing_eye", "axis_k", "axis_tbl_pct", "axis_tbl_ci"),
+        ("subset_within_se_checked", "axis_in_se_k", "axis_in_se_pct", "axis_in_se_ci"),
+    ):
+        rec = axis_fam[sub_key]
+        require(is_exact_int(rec["k"]) and is_exact_int(rec["n"]), f"circular_axis[{sub_key}]: integer k/n")
+        require(0 <= rec["k"] <= rec["n"] and rec["n"] > 0, f"circular_axis[{sub_key}]: valid k/n bounds")
+        pct, ci_lo, ci_hi = wilson_bounds_pct(rec["k"], rec["n"])
+        require(is_canonical_decimal(rec["pct"], 4) and round(pct, 4) == rec["pct"], f"circular_axis[{sub_key}]: pct")
+        require(is_canonical_decimal(rec["ci_lo"], 4) and round(ci_lo, 4) == rec["ci_lo"], f"circular_axis[{sub_key}]: ci_lo")
+        require(is_canonical_decimal(rec["ci_hi"], 4) and round(ci_hi, 4) == rec["ci_hi"], f"circular_axis[{sub_key}]: ci_hi")
+        require(rec["pct_1d"] == f"{pct:.1f}", f"circular_axis[{sub_key}]: pct_1d")
+        require(rec["ci_1d"] == f"{ci_lo:.1f}%\u2013{ci_hi:.1f}%", f"circular_axis[{sub_key}]: ci_1d")
+        require(pdata[p_k] == rec["k"], f"paper_data {p_k}")
+        require(pdata[p_pct] == rec["pct_1d"], f"paper_data {p_pct}")
+        require(pdata[p_ci] == rec["ci_1d"], f"paper_data {p_ci}")
 
     # Paper-level rates and exact 95% Wilson bounds used in Figure 1 and paper_data.json.
     for name, prefix in (("overall_union", "any"), ("se", "se"), ("diag_2x2", "diag"), ("bland_altman", "ba")):
@@ -202,6 +234,8 @@ def check_receipts():
 
     # Spherical equivalent.
     require(len(se_excess) == families["se"]["hard_unsat_k"], "number of flagged SE papers")
+    for value in se_excess:
+        require(is_canonical_decimal(value, 4), "canonical 4-decimal se_excess precision")
     require(count_at_least(se_excess, SE_THRESHOLDS[0]) == material["se_excess_ge_025D_secondary"], "SE papers >= 0.25 D")
     require(count_at_least(se_excess, SE_THRESHOLDS[1]) == material["se_excess_ge_050D"], "SE papers >= 0.50 D")
     for value, case in zip(se_excess, cases["se"]):
@@ -222,6 +256,10 @@ def check_receipts():
     require(dist["diag_retained_rows_total"] == families["diag_2x2"]["items_retained"], "retained diagnostic checks")
     require(dist["diag_retained_rows_total"] == pdata["diag_items"], "paper_data diag_items")
     for paper in diag:
+        require(is_canonical_decimal(paper["implied_npv_signed_gap_pp"], 2), "canonical 2-decimal diag NPV gap")
+        require(is_canonical_decimal(paper["min_uniform_shift_pp"], 4), "canonical 4-decimal diag uniform shift")
+        require(is_canonical_decimal(paper["dor_sens_spec"], 3), "canonical 3-decimal dor_sens_spec")
+        require(is_canonical_decimal(paper["dor_ppv_npv"], 3), "canonical 3-decimal dor_ppv_npv")
         require(paper["min_uniform_shift_pp"] > 0, "positive uniform shift")
         opposite = (paper["dor_sens_spec"] > 1) != (paper["dor_ppv_npv"] > 1)
         require(opposite == paper["opposite_side_of_dor_1"], "side of DOR = 1")
@@ -236,6 +274,8 @@ def check_receipts():
     require(len(ba_asym) == families["bland_altman"]["hard_unsat_k"], "number of flagged Bland-Altman papers")
     for value in ba_asym:
         require(is_canonical_decimal(value, 1), "canonical 1-decimal ba_asym precision")
+    for value in ba_k:
+        require(is_canonical_decimal(value, 4), "canonical 4-decimal ba_k precision")
     for case in cases["bland_altman"]:
         asym = case["relative_asym_pct_of_halfwidth"]
         require(is_canonical_decimal(asym, 1), f"{case['case_id']}: canonical 1-decimal asymmetry precision")
