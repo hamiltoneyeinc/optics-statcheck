@@ -135,8 +135,12 @@ def check_receipts():
     require(dist["diag_exact_pass_rows"] + dist["diag_unsat_rows"] == dist["diag_retained_rows_total"], "diagnostic rows")
     require(dist["diag_retained_rows_total"] == families["diag_2x2"]["items_retained"], "retained diagnostic checks")
     for paper in diag:
+        require(paper["min_uniform_shift_pp"] > 0, "positive uniform shift")
         opposite = (paper["dor_sens_spec"] > 1) != (paper["dor_ppv_npv"] > 1)
         require(opposite == paper["opposite_side_of_dor_1"], "side of DOR = 1")
+    pdata = json.loads((ROOT / "paper" / "paper_data.json").read_text(encoding="utf-8"))
+    require(dist["diag_exact_pass_rows"] == pdata["dor_pass_n"], "paper_data dor_pass_n")
+    require(dist["diag_unsat_rows"] == pdata["dor_fail_n"], "paper_data dor_fail_n")
     for paper, case in zip(diag, cases["diag_2x2"]):
         for key in ("implied_npv_signed_gap_pp", "min_uniform_shift_pp"):
             require(close(paper[key], case[key], 0.005), f"{case['case_id']}: {key}")
@@ -144,6 +148,7 @@ def check_receipts():
 
     # Bland-Altman limits of agreement.
     require(len(ba_asym) == families["bland_altman"]["hard_unsat_k"], "number of flagged Bland-Altman papers")
+    require(len(ba_k) <= len(ba_asym), "finite implied ratios <= flagged BA papers")
     require(count_at_least(ba_asym, ASYM_THRESHOLD) == material["ba_rel_asym_ge_25pct"], "asymmetries >= 25%")
     below_one = sorted(value for value in ba_k if value < 1)
     require(len(below_one) == material["ba_k_lt_1_excl_malformed"], "implied ratios below 1")

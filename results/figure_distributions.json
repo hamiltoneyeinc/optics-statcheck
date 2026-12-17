@@ -1,6 +1,6 @@
 {
   "schema": "b2.optics_statcheck.figure_distributions.v1",
-  "note": "Anonymous paper-level scalar distributions derived from the locked 2026-12-10 PMC Open Access audit for vector figure reproduction. Contains zero PMCIDs, DOIs, journal names, publication years, author names, or verbatim table cells.",
+  "note": "Anonymous paper-level scalar distributions exported from the locked 2026-12-10 private courtesy ledger for vector figure reproduction. Contains zero PMCIDs, DOIs, journal names, publication years, author names, or verbatim table cells. Values beyond the top-8 pseudonymized cases in results/b2_results.json cannot be independently re-derived from public JSON alone without the unbundled raw PMC XML corpus.",
   "se_max_excess_D_sorted": [
     8.175,
     7.6375,
@@ -58,7 +58,7 @@
   "diag_flagged_papers_sorted": [
     {
       "implied_npv_signed_gap_pp": 57.52,
-      "min_uniform_shift_pp": 12.89,
+      "min_uniform_shift_pp": 12.8877,
       "n_flagged_rows": 4,
       "opposite_side_of_dor_1": true,
       "dor_sens_spec": 2.04,
@@ -66,7 +66,7 @@
     },
     {
       "implied_npv_signed_gap_pp": -27.96,
-      "min_uniform_shift_pp": 5.77,
+      "min_uniform_shift_pp": 5.7734,
       "n_flagged_rows": 1,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 4.072,
@@ -74,7 +74,7 @@
     },
     {
       "implied_npv_signed_gap_pp": -16.06,
-      "min_uniform_shift_pp": 3.52,
+      "min_uniform_shift_pp": 3.5187,
       "n_flagged_rows": 1,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 7.324,
@@ -82,7 +82,7 @@
     },
     {
       "implied_npv_signed_gap_pp": 15.5,
-      "min_uniform_shift_pp": 3.88,
+      "min_uniform_shift_pp": 3.8775,
       "n_flagged_rows": 4,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 41.985,
@@ -90,7 +90,7 @@
     },
     {
       "implied_npv_signed_gap_pp": -11.83,
-      "min_uniform_shift_pp": 2.54,
+      "min_uniform_shift_pp": 2.5368,
       "n_flagged_rows": 1,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 35.729,
@@ -98,7 +98,7 @@
     },
     {
       "implied_npv_signed_gap_pp": -11.48,
-      "min_uniform_shift_pp": 4.06,
+      "min_uniform_shift_pp": 4.0581,
       "n_flagged_rows": 8,
       "opposite_side_of_dor_1": true,
       "dor_sens_spec": 0.741,
@@ -106,7 +106,7 @@
     },
     {
       "implied_npv_signed_gap_pp": 8.1,
-      "min_uniform_shift_pp": 2.18,
+      "min_uniform_shift_pp": 2.1783,
       "n_flagged_rows": 14,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 15.281,
@@ -114,7 +114,7 @@
     },
     {
       "implied_npv_signed_gap_pp": 6.29,
-      "min_uniform_shift_pp": 1.4,
+      "min_uniform_shift_pp": 1.3969,
       "n_flagged_rows": 3,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 10.427,
@@ -122,7 +122,7 @@
     },
     {
       "implied_npv_signed_gap_pp": -4.82,
-      "min_uniform_shift_pp": 0.04,
+      "min_uniform_shift_pp": 0.0398,
       "n_flagged_rows": 1,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 5.359,
@@ -130,7 +130,7 @@
     },
     {
       "implied_npv_signed_gap_pp": 4.7,
-      "min_uniform_shift_pp": 0.49,
+      "min_uniform_shift_pp": 0.4866,
       "n_flagged_rows": 2,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 3.744,
@@ -138,7 +138,7 @@
     },
     {
       "implied_npv_signed_gap_pp": 3.07,
-      "min_uniform_shift_pp": 0.67,
+      "min_uniform_shift_pp": 0.6664,
       "n_flagged_rows": 2,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 176.661,
@@ -146,7 +146,7 @@
     },
     {
       "implied_npv_signed_gap_pp": 1.74,
-      "min_uniform_shift_pp": 0.64,
+      "min_uniform_shift_pp": 0.6386,
       "n_flagged_rows": 9,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 147.107,
@@ -154,7 +154,7 @@
     },
     {
       "implied_npv_signed_gap_pp": 1.69,
-      "min_uniform_shift_pp": 0.3,
+      "min_uniform_shift_pp": 0.2977,
       "n_flagged_rows": 1,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 66134.333,
@@ -162,7 +162,7 @@
     },
     {
       "implied_npv_signed_gap_pp": -0.97,
-      "min_uniform_shift_pp": 0.25,
+      "min_uniform_shift_pp": 0.2519,
       "n_flagged_rows": 3,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 31.263,
@@ -170,7 +170,7 @@
     },
     {
       "implied_npv_signed_gap_pp": 0.84,
-      "min_uniform_shift_pp": 0.43,
+      "min_uniform_shift_pp": 0.4274,
       "n_flagged_rows": 1,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 97.097,
@@ -178,7 +178,7 @@
     },
     {
       "implied_npv_signed_gap_pp": 0.34,
-      "min_uniform_shift_pp": 0.03,
+      "min_uniform_shift_pp": 0.0326,
       "n_flagged_rows": 1,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 2.508,
@@ -186,7 +186,7 @@
     },
     {
       "implied_npv_signed_gap_pp": 0.07,
-      "min_uniform_shift_pp": 0.01,
+      "min_uniform_shift_pp": 0.0101,
       "n_flagged_rows": 2,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 16.518,
@@ -194,7 +194,7 @@
     },
     {
       "implied_npv_signed_gap_pp": -0.04,
-      "min_uniform_shift_pp": 0.01,
+      "min_uniform_shift_pp": 0.0058,
       "n_flagged_rows": 2,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 16.986,
@@ -202,7 +202,7 @@
     },
     {
       "implied_npv_signed_gap_pp": 0.03,
-      "min_uniform_shift_pp": 0.0,
+      "min_uniform_shift_pp": 0.0019,
       "n_flagged_rows": 1,
       "opposite_side_of_dor_1": false,
       "dor_sens_spec": 48.195,
