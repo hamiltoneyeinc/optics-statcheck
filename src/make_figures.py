@@ -24,9 +24,11 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "paper" / "figures"
 RESULTS_PATH = ROOT / "results" / "b2_results.json"
 DIST_PATH = ROOT / "results" / "figure_distributions.json"
+PAPER_DATA_PATH = ROOT / "paper" / "paper_data.json"
 
 results = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
 dist = json.loads(DIST_PATH.read_text(encoding="utf-8"))
+pdata = json.loads(PAPER_DATA_PATH.read_text(encoding="utf-8"))
 
 families = results["stage_flow"]["per_family"]
 material = results["materiality_strict_excess"]
@@ -104,17 +106,25 @@ def count_at_least(values, threshold):
 
 
 def check_receipts():
-    """Stop if figure_distributions.json and b2_results.json disagree, or if either leaks an identifier."""
-    for path in (RESULTS_PATH, DIST_PATH):
+    """Stop if figure_distributions.json, b2_results.json, and paper_data.json disagree, or if any leaks an identifier."""
+    for path in (RESULTS_PATH, DIST_PATH, PAPER_DATA_PATH):
         text = path.read_text(encoding="utf-8")
         require(not re.search(r"PMC\d{5,}|\b10\.\d{4,9}/", text), f"{path.name} contains an article identifier")
 
-    # Paper-level rates used in Figure 1.
-    for name in ("overall_union", "se", "diag_2x2", "bland_altman"):
+    # Paper-level rates used in Figure 1 and paper_data.json.
+    for name, prefix in (("overall_union", "any"), ("se", "se"), ("diag_2x2", "diag"), ("bland_altman", "ba")):
         rate = families[name]["rate"]
         require(rate["k"] == families[name]["hard_unsat_k"], f"{name}: flagged count")
         require(rate["n"] == families[name]["retained_n"], f"{name}: retained count")
         require(close(100.0 * rate["k"] / rate["n"], rate["pct"], 1e-4), f"{name}: rate")
+        require(pdata[f"{prefix}_k"] == rate["k"], f"paper_data {prefix}_k")
+        require(pdata[f"{prefix}_n"] == rate["n"], f"paper_data {prefix}_n")
+        require(pdata[f"{prefix}_pct"] == rate["pct_1d"], f"paper_data {prefix}_pct")
+        require(pdata[f"{prefix}_ci"] == rate["ci_1d"], f"paper_data {prefix}_ci")
+
+    # Top-8 pseudonymized case list cardinality.
+    for family_key in ("se", "diag_2x2", "bland_altman"):
+        require(len(cases[family_key]) == 8, f"published {family_key} top-8 case count")
 
     # Spherical equivalent.
     require(len(se_excess) == families["se"]["hard_unsat_k"], "number of flagged SE papers")
@@ -138,7 +148,6 @@ def check_receipts():
         require(paper["min_uniform_shift_pp"] > 0, "positive uniform shift")
         opposite = (paper["dor_sens_spec"] > 1) != (paper["dor_ppv_npv"] > 1)
         require(opposite == paper["opposite_side_of_dor_1"], "side of DOR = 1")
-    pdata = json.loads((ROOT / "paper" / "paper_data.json").read_text(encoding="utf-8"))
     require(dist["diag_exact_pass_rows"] == pdata["dor_pass_n"], "paper_data dor_pass_n")
     require(dist["diag_unsat_rows"] == pdata["dor_fail_n"], "paper_data dor_fail_n")
     for paper, case in zip(diag, cases["diag_2x2"]):
@@ -148,16 +157,63 @@ def check_receipts():
 
     # Bland-Altman limits of agreement.
     require(len(ba_asym) == families["bland_altman"]["hard_unsat_k"], "number of flagged Bland-Altman papers")
-    require(len(ba_k) <= len(ba_asym), "finite implied ratios <= flagged BA papers")
+    ba_null_cases = sum(1 for case in cases["bland_altman"] if case["implied_k"] is None)
+    require(
+        len(ba_k) <= len(ba_asym) - ba_null_cases,
+        "finite implied ratios <= flagged BA papers minus null-ratio published cases",
+    )
     require(count_at_least(ba_asym, ASYM_THRESHOLD) == material["ba_rel_asym_ge_25pct"], "asymmetries >= 25%")
     below_one = sorted(value for value in ba_k if value < 1)
     require(len(below_one) == material["ba_k_lt_1_excl_malformed"], "implied ratios below 1")
     for value, stored in zip(below_one, material["ba_k_lt_1_values"]):
         require(close(value, stored, 0.0005), "implied ratios below 1")
+    require(pdata["ba_k_min_val"] == f"{below_one[0]:.3f}", "paper_data ba_k_min_val")
+    require(pdata["ba_k_max_val"] == f"{below_one[-1]:.3f}", "paper_data ba_k_max_val")
     for case in cases["bland_altman"]:
         require(any(close(value, case["relative_asym_pct_of_halfwidth"], 0.05) for value in ba_asym), case["case_id"])
         if case["implied_k"] is not None:
             require(any(close(value, case["implied_k"], 0.0005) for value in ba_k), case["case_id"])
+
+    # Materiality reconciliation and synchronization with paper/paper_data.json.
+    pub_ba_overlap = sum(
+        1
+        for case in cases["bland_altman"]
+        if case["relative_asym_pct_of_halfwidth"] >= ASYM_THRESHOLD
+        and case["implied_k"] is not None
+        and case["implied_k"] < 1
+    )
+    require(
+        pub_ba_overlap <= material["ba_within_overlap"] <= min(
+            material["ba_rel_asym_ge_25pct"], material["ba_k_lt_1_excl_malformed"]
+        ),
+        "BA material overlap bounds",
+    )
+    ba_union = material["ba_rel_asym_ge_25pct"] + material["ba_k_lt_1_excl_malformed"] - material["ba_within_overlap"]
+    require(material["ba_material_union"] == ba_union, "BA material union reconciliation")
+    require(material["cross_family_material_overlap"] >= 0, "cross-family material overlap")
+    total_material = (
+        material["se_excess_ge_050D"]
+        + material["diag_single_npv_gap_ge_5pp"]
+        + material["ba_material_union"]
+        - material["cross_family_material_overlap"]
+    )
+    require(material["total_material_unique_papers"] == total_material, "total material unique papers reconciliation")
+    for pdata_key, mat_key in (
+        ("mat_se_050", "se_excess_ge_050D"),
+        ("mat_se_025", "se_excess_ge_025D_secondary"),
+        ("mat_diag_5", "diag_single_npv_gap_ge_5pp"),
+        ("mat_diag_10", "diag_single_npv_gap_ge_10pp"),
+        ("mat_diag_u2", "diag_uniform_shift_ge_2pp"),
+        ("mat_diag_u5", "diag_uniform_shift_ge_5pp"),
+        ("mat_ba_asym", "ba_rel_asym_ge_25pct"),
+        ("mat_ba_k", "ba_k_lt_1_excl_malformed"),
+        ("mat_ba_ov", "ba_within_overlap"),
+        ("mat_ba_union", "ba_material_union"),
+        ("mat_cross_ov", "cross_family_material_overlap"),
+        ("mat_total", "total_material_unique_papers"),
+        ("mat_authors", "distinct_first_author_strings"),
+    ):
+        require(pdata[pdata_key] == material[mat_key], f"paper_data {pdata_key}")
 
 
 def add_axes_inches(fig, left, bottom, width, height):

@@ -12,7 +12,7 @@ Christopher Hamilton, O.D. (ORCID [0009-0007-5367-8615](https://orcid.org/0009-0
 
 ## Summary
 
-Optics Statcheck tests whether the numbers printed in an eye-care table can all be true at once. It flags a table only when no values inside the printed rounding intervals can satisfy the governing law. It covers spherical equivalent, 2×2 diagnostic accuracy, and Bland–Altman limits of agreement (LoA). It also reports arithmetic means of circular astigmatism axes.
+Optics Statcheck tests whether the numbers printed in an eye-care table can all be true at once. It flags a table only when no values inside the printed rounding intervals can satisfy the governing law. It covers spherical equivalent, 2×2 diagnostic accuracy, and Bland–Altman limits of agreement (LoA). It also screens tables for circular astigmatism axis headers printed with `mean ± SD` formatting.
 
 - **Nearly one in four checked papers contains a contradiction.** At least one rounding-impossible contradiction appears in 60/244 retained primary papers (24.6%, nominal 95% Wilson CI 19.6%–30.4%).
 
@@ -64,7 +64,7 @@ Rebuild the Lean proofs separately:
 cd lean && lake build
 ```
 
-The figure script needs only Matplotlib. It reads every plotted corpus value from `results/b2_results.json` and `results/figure_distributions.json`, and its `check_receipts()` gate checks every aggregate count, materiality threshold, and published top-8 case value exposed in `results/b2_results.json` and `paper/paper_data.json` (non-top-8 paper-level scalar values in `results/figure_distributions.json` were exported anonymously from the locked December 10 private ledger and cannot be re-derived from `results/b2_results.json` alone without the raw XML corpus). The historical v1.0.0 row-level scatter (`632` in-range passing rows and `61` failing rows) is preserved verbatim in `paper/figures/fig2_v1_0_row_level_dor_archive.png`. The pinned `--creation-timestamp 1797379200` reproduces the exact v1.1.0 PDF SHA-256 below.
+The figure script needs only Matplotlib. It reads every plotted corpus value from `results/b2_results.json` and `results/figure_distributions.json`, and its `check_receipts()` gate checks every plotted paper-level rate, materiality threshold and reconciliation, diagnostic row split, and published top-8 case value exposed in `results/b2_results.json` and `paper/paper_data.json` (non-top-8 paper-level scalar values in `results/figure_distributions.json` were exported anonymously from the locked December 10 private ledger and cannot be re-derived from `results/b2_results.json` alone without the raw XML corpus). The historical v1.0.0 row-level scatter (`632` in-range passing rows and `61` failing rows) is preserved verbatim in `paper/figures/fig2_v1_0_row_level_dor_archive.png`. The pinned `--creation-timestamp 1797379200` reproduces the exact v1.1.0 PDF SHA-256 below.
 
 The corpus code is in `src/fetch_pmc_corpus.py`, `src/audit_pmc_corpus.py`, and `src/finalize_b2_pipeline.py`. Full reconstruction also needs the raw PMC XML and the private build receipts, which this repository does not include (if re-running `src/finalize_b2_pipeline.py` against a local XML corpus, it writes fresh receipts to `receipts/b2_results.json` and `paper/paper_data.json` plus its own PNG plots; copy `receipts/b2_results.json` to `results/b2_results.json` and regenerate `results/figure_distributions.json` before re-running `src/make_figures.py` so the manuscript and vector figures stay synchronized). A new PMC search can return different articles.
 
