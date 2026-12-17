@@ -105,18 +105,42 @@ def count_at_least(values, threshold):
     return sum(value >= threshold for value in values)
 
 
+def wilson_bounds_pct(k, n, z=1.959963984540054):
+    if n <= 0:
+        return 0.0, 0.0, 0.0
+    p = k / n
+    denom = 1.0 + z * z / n
+    center = (p + z * z / (2.0 * n)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + z * z / (4.0 * n)) / n)) / denom
+    return p * 100.0, max(0.0, center - half) * 100.0, min(1.0, center + half) * 100.0
+
+
+def pop_matching(pool, target, tolerance, label):
+    for idx, value in enumerate(pool):
+        if close(value, target, tolerance):
+            pool.pop(idx)
+            return
+    require(False, label)
+
+
 def check_receipts():
     """Stop if figure_distributions.json, b2_results.json, and paper_data.json disagree, or if any leaks an identifier."""
     for path in (RESULTS_PATH, DIST_PATH, PAPER_DATA_PATH):
         text = path.read_text(encoding="utf-8")
         require(not re.search(r"PMC\d{5,}|\b10\.\d{4,9}/", text), f"{path.name} contains an article identifier")
 
-    # Paper-level rates used in Figure 1 and paper_data.json.
+    # Paper-level rates and exact 95% Wilson bounds used in Figure 1 and paper_data.json.
     for name, prefix in (("overall_union", "any"), ("se", "se"), ("diag_2x2", "diag"), ("bland_altman", "ba")):
         rate = families[name]["rate"]
         require(rate["k"] == families[name]["hard_unsat_k"], f"{name}: flagged count")
         require(rate["n"] == families[name]["retained_n"], f"{name}: retained count")
-        require(close(100.0 * rate["k"] / rate["n"], rate["pct"], 1e-4), f"{name}: rate")
+        require(0 <= rate["k"] <= rate["n"] and rate["n"] > 0, f"{name}: valid k/n bounds")
+        pct, ci_lo, ci_hi = wilson_bounds_pct(rate["k"], rate["n"])
+        require(close(pct, rate["pct"], 1e-4), f"{name}: rate")
+        require(close(ci_lo, rate["ci_lo"], 1e-4), f"{name}: Wilson ci_lo")
+        require(close(ci_hi, rate["ci_hi"], 1e-4), f"{name}: Wilson ci_hi")
+        require(rate["pct_1d"] == f"{rate['pct']:.1f}", f"{name}: formatted pct_1d")
+        require(rate["ci_1d"] == f"{rate['ci_lo']:.1f}%\u2013{rate['ci_hi']:.1f}%", f"{name}: formatted ci_1d")
         require(pdata[f"{prefix}_k"] == rate["k"], f"paper_data {prefix}_k")
         require(pdata[f"{prefix}_n"] == rate["n"], f"paper_data {prefix}_n")
         require(pdata[f"{prefix}_pct"] == rate["pct_1d"], f"paper_data {prefix}_pct")
@@ -165,16 +189,23 @@ def check_receipts():
     require(count_at_least(ba_asym, ASYM_THRESHOLD) == material["ba_rel_asym_ge_25pct"], "asymmetries >= 25%")
     below_one = sorted(value for value in ba_k if value < 1)
     require(len(below_one) == material["ba_k_lt_1_excl_malformed"], "implied ratios below 1")
+    require(len(material["ba_k_lt_1_values"]) == len(below_one), "ba_k_lt_1_values length")
     for value, stored in zip(below_one, material["ba_k_lt_1_values"]):
         require(close(value, stored, 0.0005), "implied ratios below 1")
-    require(pdata["ba_k_min_val"] == f"{below_one[0]:.3f}", "paper_data ba_k_min_val")
-    require(pdata["ba_k_max_val"] == f"{below_one[-1]:.3f}", "paper_data ba_k_max_val")
+    expected_ba_k_min = f"{below_one[0]:.3f}" if below_one else "N/A"
+    expected_ba_k_max = f"{below_one[-1]:.3f}" if below_one else "N/A"
+    require(pdata["ba_k_min_val"] == expected_ba_k_min, "paper_data ba_k_min_val")
+    require(pdata["ba_k_max_val"] == expected_ba_k_max, "paper_data ba_k_max_val")
+    remaining_asym = list(ba_asym)
+    remaining_k = list(ba_k)
     for case in cases["bland_altman"]:
-        require(any(close(value, case["relative_asym_pct_of_halfwidth"], 0.05) for value in ba_asym), case["case_id"])
+        pop_matching(remaining_asym, case["relative_asym_pct_of_halfwidth"], 0.05, f"{case['case_id']}: asym match")
         if case["implied_k"] is not None:
-            require(any(close(value, case["implied_k"], 0.0005) for value in ba_k), case["case_id"])
+            pop_matching(remaining_k, case["implied_k"], 0.0005, f"{case['case_id']}: implied_k match")
 
     # Materiality reconciliation and synchronization with paper/paper_data.json.
+    pub_ba_asym = sum(1 for case in cases["bland_altman"] if case["relative_asym_pct_of_halfwidth"] >= ASYM_THRESHOLD)
+    pub_ba_k = sum(1 for case in cases["bland_altman"] if case["implied_k"] is not None and case["implied_k"] < 1)
     pub_ba_overlap = sum(
         1
         for case in cases["bland_altman"]
@@ -182,11 +213,18 @@ def check_receipts():
         and case["implied_k"] is not None
         and case["implied_k"] < 1
     )
+    unpub_ba_asym = material["ba_rel_asym_ge_25pct"] - pub_ba_asym
+    unpub_ba_k = material["ba_k_lt_1_excl_malformed"] - pub_ba_k
+    require(unpub_ba_asym >= 0 and unpub_ba_k >= 0, "published BA materiality counts <= totals")
+    max_feasible_ba_overlap = min(
+        material["ba_rel_asym_ge_25pct"],
+        material["ba_k_lt_1_excl_malformed"],
+        pub_ba_overlap + unpub_ba_asym,
+        pub_ba_overlap + unpub_ba_k,
+    )
     require(
-        pub_ba_overlap <= material["ba_within_overlap"] <= min(
-            material["ba_rel_asym_ge_25pct"], material["ba_k_lt_1_excl_malformed"]
-        ),
-        "BA material overlap bounds",
+        pub_ba_overlap <= material["ba_within_overlap"] <= max_feasible_ba_overlap,
+        "BA material overlap feasible bounds",
     )
     ba_union = material["ba_rel_asym_ge_25pct"] + material["ba_k_lt_1_excl_malformed"] - material["ba_within_overlap"]
     require(material["ba_material_union"] == ba_union, "BA material union reconciliation")
@@ -198,6 +236,13 @@ def check_receipts():
         - material["cross_family_material_overlap"]
     )
     require(material["total_material_unique_papers"] == total_material, "total material unique papers reconciliation")
+    expected_formula = (
+        f"{material['se_excess_ge_050D']} + {material['diag_single_npv_gap_ge_5pp']} + "
+        f"({material['ba_rel_asym_ge_25pct']} + {material['ba_k_lt_1_excl_malformed']} \u2212 {material['ba_within_overlap']}) "
+        f"\u2212 {material['cross_family_material_overlap']} = {material['total_material_unique_papers']}"
+    )
+    require(material["reconciliation_formula"] == expected_formula, "b2_results reconciliation_formula")
+    require(pdata["mat_formula"] == expected_formula, "paper_data mat_formula")
     for pdata_key, mat_key in (
         ("mat_se_050", "se_excess_ge_050D"),
         ("mat_se_025", "se_excess_ge_025D_secondary"),
