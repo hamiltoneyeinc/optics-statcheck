@@ -188,16 +188,20 @@ def check_receipts():
         for fam_int_key in fam_int_keys:
             require(is_exact_int(families[fam_name][fam_int_key]), f"families[{fam_name}][{fam_int_key}] must be an integer")
 
-    # Circular-axis nested Wilson records and paper_data.json mirrors.
+    # Circular-axis nested Wilson records and source denominator checks.
+    sf = results["stage_flow"]
+    fv = results["formal_verification"]
+    ca = results["calibration"]
     axis_fam = families["circular_axis_parametric_mean"]
     require(axis_fam["total_rows_flagged"] == pdata["axis_rows"], "paper_data axis_rows")
-    for sub_key, p_k, p_pct, p_ci in (
-        ("across_all_primary_eye", "axis_k", "axis_all_pct", "axis_all_ci"),
-        ("across_table_bearing_eye", "axis_k", "axis_tbl_pct", "axis_tbl_ci"),
-        ("subset_within_se_checked", "axis_in_se_k", "axis_in_se_pct", "axis_in_se_ci"),
+    for sub_key, expected_n, p_k, p_pct, p_ci in (
+        ("across_all_primary_eye", sf["eye_care_primary_eligible"], "axis_k", "axis_all_pct", "axis_all_ci"),
+        ("across_table_bearing_eye", sf["eye_care_with_xml_tables"], "axis_k", "axis_tbl_pct", "axis_tbl_ci"),
+        ("subset_within_se_checked", families["se"]["retained_n"], "axis_in_se_k", "axis_in_se_pct", "axis_in_se_ci"),
     ):
         rec = axis_fam[sub_key]
         require(is_exact_int(rec["k"]) and is_exact_int(rec["n"]), f"circular_axis[{sub_key}]: integer k/n")
+        require(rec["n"] == expected_n, f"circular_axis[{sub_key}]: denominator mismatch")
         require(0 <= rec["k"] <= rec["n"] and rec["n"] > 0, f"circular_axis[{sub_key}]: valid k/n bounds")
         pct, ci_lo, ci_hi = wilson_bounds_pct(rec["k"], rec["n"])
         require(is_canonical_decimal(rec["pct"], 4) and round(pct, 4) == rec["pct"], f"circular_axis[{sub_key}]: pct")
@@ -239,7 +243,8 @@ def check_receipts():
     require(count_at_least(se_excess, SE_THRESHOLDS[0]) == material["se_excess_ge_025D_secondary"], "SE papers >= 0.25 D")
     require(count_at_least(se_excess, SE_THRESHOLDS[1]) == material["se_excess_ge_050D"], "SE papers >= 0.50 D")
     for value, case in zip(se_excess, cases["se"]):
-        require(close(value, case["min_irreconcilable_excess_D"], 5e-5), case["case_id"])
+        require(is_canonical_decimal(case["min_irreconcilable_excess_D"], 4), f"{case['case_id']}: canonical 4-decimal excess")
+        require(round(value, 4) == case["min_irreconcilable_excess_D"], case["case_id"])
 
     # Diagnostic 2x2 tables.
     gaps = [abs(paper["implied_npv_signed_gap_pp"]) for paper in diag]
@@ -267,7 +272,8 @@ def check_receipts():
     require(dist["diag_unsat_rows"] == pdata["dor_fail_n"], "paper_data dor_fail_n")
     for paper, case in zip(diag, cases["diag_2x2"]):
         for key in ("implied_npv_signed_gap_pp", "min_uniform_shift_pp"):
-            require(close(paper[key], case[key], 0.005), f"{case['case_id']}: {key}")
+            require(is_canonical_decimal(case[key], 2), f"{case['case_id']}: canonical 2-decimal {key}")
+            require(round(paper[key], 2) == case[key], f"{case['case_id']}: {key}")
         require(paper["opposite_side_of_dor_1"] == case["opposite_side_of_dor_1"], case["case_id"])
 
     # Bland-Altman limits of agreement (exact canonical finalizer precision + order-independent multiset matching).
@@ -388,22 +394,100 @@ def check_receipts():
     )
     require(material["reconciliation_formula"] == expected_formula, "b2_results reconciliation_formula")
     require(pdata["mat_formula"] == expected_formula, "paper_data mat_formula")
-    for pdata_key, mat_key in (
-        ("mat_se_050", "se_excess_ge_050D"),
-        ("mat_se_025", "se_excess_ge_025D_secondary"),
-        ("mat_diag_5", "diag_single_npv_gap_ge_5pp"),
-        ("mat_diag_10", "diag_single_npv_gap_ge_10pp"),
-        ("mat_diag_u2", "diag_uniform_shift_ge_2pp"),
-        ("mat_diag_u5", "diag_uniform_shift_ge_5pp"),
-        ("mat_ba_asym", "ba_rel_asym_ge_25pct"),
-        ("mat_ba_k", "ba_k_lt_1_excl_malformed"),
-        ("mat_ba_ov", "ba_within_overlap"),
-        ("mat_ba_union", "ba_material_union"),
-        ("mat_cross_ov", "cross_family_material_overlap"),
-        ("mat_total", "total_material_unique_papers"),
-        ("mat_authors", "distinct_first_author_strings"),
-    ):
-        require(is_exact_int(pdata[pdata_key]) and pdata[pdata_key] == material[mat_key], f"paper_data {pdata_key}")
+    # Full 88-key mirror check of paper/paper_data.json against results/b2_results.json and figure_distributions.json
+    # (following src/finalize_b2_pipeline.py:557-652 verbatim so zero manuscript field can drift).
+    expected_pdata = {
+        "protocol_sha": results["protocol_sha256_16"],
+        "z3_ver": results["solver_versions"]["z3"],
+        "ortools_ver": results["solver_versions"]["ortools"],
+        "lean_theorems": fv["lean_theorems_proved"],
+        "fg_commit": fv["formalgen_upstream_tool_commit"],
+        "fg_cert_sha16": fv["formalgen_certificate_sha256"][:16],
+        "fg_theorems": fv["formalgen_theorems"],
+        "fg_decls": fv["formalgen_declarations_audited"],
+        "unit_caught": ca["unit_faults_caught"],
+        "unit_rec_lo": f"{ca['unit_recall_ci95_lo_pct']:.1f}",
+        "unit_fp": ca["unit_fp"],
+        "xml_caught": ca["xml_faults_caught"],
+        "xml_rec_lo": f"{ca['xml_recall_ci95_lo_pct']:.1f}",
+        "xml_fp": ca["xml_fp"],
+        "xml_fp_hi": f"{ca['xml_fp_ci95_hi_pct']:.1f}",
+        "pooled_fp": ca["pooled_fp"],
+        "pooled_fp_hi": f"{ca['pooled_fp_ci95_hi_pct']:.1f}",
+        "n_fetched": f"{sf['pmc_oa_fetched']:,}",
+        "n_excl_rev": sf["excluded_reviews"],
+        "n_excl_noneye": sf["excluded_non_eye"],
+        "n_eye": f"{sf['eye_care_primary_eligible']:,}",
+        "n_eye_tbl": f"{sf['eye_care_with_xml_tables']:,}",
+        "n_tables": f"{sf['total_eye_xml_tables']:,}",
+        "n_raw_union": sf["raw_checked_union"],
+        "n_sym_excl_union": sf["sym_excluded_union"],
+        "n_ret_union": sf["retained_checked_union"],
+        "n_ret_fam_sum": sf["retained_family_sum"],
+        "n_ret_overlap": sf["retained_cross_family_overlap"],
+        "n_dual_flag": sf["dual_flagged_overlap"],
+        "n_checks": f"{sf['total_retained_quantitative_checks']:,}",
+        "any_k": families["overall_union"]["hard_unsat_k"],
+        "any_n": families["overall_union"]["retained_n"],
+        "any_pct": families["overall_union"]["rate"]["pct_1d"],
+        "any_ci": families["overall_union"]["rate"]["ci_1d"],
+        "se_raw": families["se"]["raw_checked"],
+        "se_excl": families["se"]["sym_excluded"],
+        "se_n": families["se"]["retained_n"],
+        "se_items": families["se"]["items_retained"],
+        "se_k": families["se"]["hard_unsat_k"],
+        "se_pct": families["se"]["rate"]["pct_1d"],
+        "se_ci": families["se"]["rate"]["ci_1d"],
+        "se_unsigned": families["se"]["unsigned_cyl_articles"],
+        "diag_raw": families["diag_2x2"]["raw_checked"],
+        "diag_raw_flagged": families["diag_2x2"]["raw_flagged_before_excl"],
+        "diag_excl": families["diag_2x2"]["sym_excluded_cv_pooled"],
+        "diag_n": families["diag_2x2"]["retained_n"],
+        "diag_items": families["diag_2x2"]["items_retained"],
+        "diag_k": families["diag_2x2"]["hard_unsat_k"],
+        "diag_pct": families["diag_2x2"]["rate"]["pct_1d"],
+        "diag_ci": families["diag_2x2"]["rate"]["ci_1d"],
+        "ba_raw": families["bland_altman"]["raw_checked"],
+        "ba_raw_flagged": families["bland_altman"]["raw_flagged_before_excl"],
+        "ba_excl": families["bland_altman"]["sym_excluded_nonparam_or_cited"],
+        "ba_n": families["bland_altman"]["retained_n"],
+        "ba_items": families["bland_altman"]["items_retained"],
+        "ba_k": families["bland_altman"]["hard_unsat_k"],
+        "ba_pct": families["bland_altman"]["rate"]["pct_1d"],
+        "ba_ci": families["bland_altman"]["rate"]["ci_1d"],
+        "ba_signflip": families["bland_altman"]["sign_flip_articles"],
+        "ba_malformed": families["bland_altman"]["malformed_token_articles"],
+        "axis_k": axis_fam["across_all_primary_eye"]["k"],
+        "axis_all_pct": axis_fam["across_all_primary_eye"]["pct_1d"],
+        "axis_all_ci": axis_fam["across_all_primary_eye"]["ci_1d"],
+        "axis_tbl_pct": axis_fam["across_table_bearing_eye"]["pct_1d"],
+        "axis_tbl_ci": axis_fam["across_table_bearing_eye"]["ci_1d"],
+        "axis_in_se_k": axis_fam["subset_within_se_checked"]["k"],
+        "axis_in_se_pct": axis_fam["subset_within_se_checked"]["pct_1d"],
+        "axis_in_se_ci": axis_fam["subset_within_se_checked"]["ci_1d"],
+        "axis_rows": axis_fam["total_rows_flagged"],
+        "mat_se_050": material["se_excess_ge_050D"],
+        "mat_se_025": material["se_excess_ge_025D_secondary"],
+        "mat_diag_5": material["diag_single_npv_gap_ge_5pp"],
+        "mat_diag_10": material["diag_single_npv_gap_ge_10pp"],
+        "mat_diag_u2": material["diag_uniform_shift_ge_2pp"],
+        "mat_diag_u5": material["diag_uniform_shift_ge_5pp"],
+        "mat_ba_asym": material["ba_rel_asym_ge_25pct"],
+        "mat_ba_k": material["ba_k_lt_1_excl_malformed"],
+        "mat_ba_ov": material["ba_within_overlap"],
+        "mat_ba_union": material["ba_material_union"],
+        "mat_cross_ov": material["cross_family_material_overlap"],
+        "mat_total": material["total_material_unique_papers"],
+        "mat_authors": material["distinct_first_author_strings"],
+        "mat_formula": expected_formula,
+        "ba_k_min_val": expected_ba_k_min,
+        "ba_k_max_val": expected_ba_k_max,
+        "dor_pass_n": dist["diag_exact_pass_rows"],
+        "dor_fail_n": dist["diag_unsat_rows"],
+    }
+    require(pdata.keys() == expected_pdata.keys(), "paper_data key set mismatch")
+    for key, expected_val in expected_pdata.items():
+        require(type(pdata[key]) is type(expected_val) and pdata[key] == expected_val, f"paper_data[{key}] mismatch")
 
 
 def add_axes_inches(fig, left, bottom, width, height):
