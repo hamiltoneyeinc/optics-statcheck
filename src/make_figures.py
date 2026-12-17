@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""Generate Figures 1-4 of paper/paper.typ as vector PDFs with matching 300-DPI PNGs.
+
+Every plotted corpus value is read from results/b2_results.json and
+results/figure_distributions.json. check_receipts() stops the run if the two files disagree.
+Figures are drawn at their placed width, so font sizes print at true size.
+Figure 4 is a mathematical witness and uses no corpus data.
+"""
+import json
+import math
+import re
+from decimal import ROUND_HALF_UP, Decimal
+from pathlib import Path
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+from matplotlib.patches import Circle
+from matplotlib.ticker import NullFormatter
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "paper" / "figures"
+RESULTS_PATH = ROOT / "results" / "b2_results.json"
+DIST_PATH = ROOT / "results" / "figure_distributions.json"
+
+results = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+dist = json.loads(DIST_PATH.read_text(encoding="utf-8"))
+
+families = results["stage_flow"]["per_family"]
+material = results["materiality_strict_excess"]
+cases = results["pseudonymized_cases"]
+K_LO, K_HI = results["formal_verification"]["ba_multiplier_band"]
+
+se_excess = dist["se_max_excess_D_sorted"]
+ba_k = dist["ba_implied_k_nonnull_sorted"]
+ba_asym = dist["ba_rel_asym_pct_sorted"]
+diag = dist["diag_flagged_papers_sorted"]
+
+# Materiality thresholds of the protocol. They are inputs to the study rather than results,
+# and check_receipts() confirms that they reproduce the stored counts.
+SE_THRESHOLDS = (0.25, 0.50)  # D
+NPV_THRESHOLDS = (5.0, 10.0)  # percentage points
+SHIFT_THRESHOLDS = (2.0, 5.0)  # percentage points
+ASYM_THRESHOLD = 25.0  # % of the printed half-width
+
+WIDTH = 6.80  # placed width in inches (letter page, 0.85 in side margins)
+WITNESS_WIDTH = 5.40  # placed width of Figure 4 in inches
+
+BLACK = "#000000"
+GRID = "#5a6772"
+# Okabe-Ito colors
+BLUE = "#0072B2"
+SKY = "#56B4E9"
+ORANGE = "#E69F00"
+VERMILLION = "#D55E00"
+GREEN = "#009E73"
+NEUTRAL = "#BBBBBB"
+# Light background tints
+QUADRANT_TINT = "#fbe9dd"
+BAND_TINT = "#d3e8f6"
+
+plt.rcParams.update({
+    "font.family": "sans-serif",
+    "font.sans-serif": ["Liberation Sans", "DejaVu Sans"],
+    "font.size": 8.5,
+    "axes.titlesize": 9,
+    "axes.titlepad": 5,
+    "axes.labelsize": 8.5,
+    "xtick.labelsize": 8.5,
+    "ytick.labelsize": 8.5,
+    "legend.fontsize": 8.5,
+    "text.color": BLACK,
+    "axes.edgecolor": BLACK,
+    "axes.labelcolor": BLACK,
+    "xtick.color": BLACK,
+    "ytick.color": BLACK,
+    "axes.linewidth": 0.6,
+    "xtick.major.width": 0.6,
+    "ytick.major.width": 0.6,
+    "xtick.major.size": 3,
+    "ytick.major.size": 3,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "axes.axisbelow": True,
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42,
+    "svg.fonttype": "none",
+})
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(f"Receipt check failed: {message}")
+
+
+def close(a, b, tolerance):
+    return abs(a - b) <= tolerance + 1e-9
+
+
+def count_at_least(values, threshold):
+    return sum(value >= threshold for value in values)
+
+
+def check_receipts():
+    """Stop if figure_distributions.json and b2_results.json disagree, or if either leaks an identifier."""
+    for path in (RESULTS_PATH, DIST_PATH):
+        text = path.read_text(encoding="utf-8")
+        require(not re.search(r"PMC\d{5,}|\b10\.\d{4,9}/", text), f"{path.name} contains an article identifier")
+
+    # Paper-level rates used in Figure 1.
+    for name in ("overall_union", "se", "diag_2x2", "bland_altman"):
+        rate = families[name]["rate"]
+        require(rate["k"] == families[name]["hard_unsat_k"], f"{name}: flagged count")
+        require(rate["n"] == families[name]["retained_n"], f"{name}: retained count")
+        require(close(100.0 * rate["k"] / rate["n"], rate["pct"], 1e-4), f"{name}: rate")
+
+    # Spherical equivalent.
+    require(len(se_excess) == families["se"]["hard_unsat_k"], "number of flagged SE papers")
+    require(count_at_least(se_excess, SE_THRESHOLDS[0]) == material["se_excess_ge_025D_secondary"], "SE papers >= 0.25 D")
+    require(count_at_least(se_excess, SE_THRESHOLDS[1]) == material["se_excess_ge_050D"], "SE papers >= 0.50 D")
+    for value, case in zip(se_excess, cases["se"]):
+        require(close(value, case["min_irreconcilable_excess_D"], 5e-5), case["case_id"])
+
+    # Diagnostic 2x2 tables.
+    gaps = [abs(paper["implied_npv_signed_gap_pp"]) for paper in diag]
+    shifts = [paper["min_uniform_shift_pp"] for paper in diag]
+    require(len(diag) == families["diag_2x2"]["hard_unsat_k"], "number of flagged diagnostic papers")
+    require(count_at_least(gaps, NPV_THRESHOLDS[0]) == material["diag_single_npv_gap_ge_5pp"], "NPV gaps >= 5 pp")
+    require(count_at_least(gaps, NPV_THRESHOLDS[1]) == material["diag_single_npv_gap_ge_10pp"], "NPV gaps >= 10 pp")
+    require(count_at_least(shifts, SHIFT_THRESHOLDS[0]) == material["diag_uniform_shift_ge_2pp"], "shifts >= 2 pp")
+    require(count_at_least(shifts, SHIFT_THRESHOLDS[1]) == material["diag_uniform_shift_ge_5pp"], "shifts >= 5 pp")
+    require(sum(paper["n_flagged_rows"] for paper in diag) == dist["diag_unsat_rows"], "flagged diagnostic rows")
+    require(dist["diag_exact_pass_rows"] + dist["diag_unsat_rows"] == dist["diag_retained_rows_total"], "diagnostic rows")
+    require(dist["diag_retained_rows_total"] == families["diag_2x2"]["items_retained"], "retained diagnostic checks")
+    for paper in diag:
+        opposite = (paper["dor_sens_spec"] > 1) != (paper["dor_ppv_npv"] > 1)
+        require(opposite == paper["opposite_side_of_dor_1"], "side of DOR = 1")
+    for paper, case in zip(diag, cases["diag_2x2"]):
+        for key in ("implied_npv_signed_gap_pp", "min_uniform_shift_pp"):
+            require(close(paper[key], case[key], 0.005), f"{case['case_id']}: {key}")
+        require(paper["opposite_side_of_dor_1"] == case["opposite_side_of_dor_1"], case["case_id"])
+
+    # Bland-Altman limits of agreement.
+    require(len(ba_asym) == families["bland_altman"]["hard_unsat_k"], "number of flagged Bland-Altman papers")
+    require(count_at_least(ba_asym, ASYM_THRESHOLD) == material["ba_rel_asym_ge_25pct"], "asymmetries >= 25%")
+    below_one = sorted(value for value in ba_k if value < 1)
+    require(len(below_one) == material["ba_k_lt_1_excl_malformed"], "implied ratios below 1")
+    for value, stored in zip(below_one, material["ba_k_lt_1_values"]):
+        require(close(value, stored, 0.0005), "implied ratios below 1")
+    for case in cases["bland_altman"]:
+        require(any(close(value, case["relative_asym_pct_of_halfwidth"], 0.05) for value in ba_asym), case["case_id"])
+        if case["implied_k"] is not None:
+            require(any(close(value, case["implied_k"], 0.0005) for value in ba_k), case["case_id"])
+
+
+def add_axes_inches(fig, left, bottom, width, height):
+    """Add axes at a position given in inches."""
+    fig_w, fig_h = fig.get_size_inches()
+    return fig.add_axes([left / fig_w, bottom / fig_h, width / fig_w, height / fig_h])
+
+
+def add_grid(ax, axis="y"):
+    ax.grid(axis=axis, linestyle="--", linewidth=0.5, color=GRID, alpha=0.35)
+
+
+def two_decimals(value):
+    """Round half up, so that 8.175 prints as 8.18 regardless of its binary representation."""
+    return str(Decimal(str(value)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
+def save(fig, name):
+    """Write the vector PDF (embedded in paper/paper.typ) and a matching 300-DPI PNG."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    pdf_path = OUT / f"{name}.pdf"
+    png_path = OUT / f"{name}.png"
+    fig.savefig(pdf_path, metadata={"CreationDate": None})
+    fig.savefig(png_path, dpi=300)
+    plt.close(fig)
+    print(f"Generated {pdf_path.relative_to(ROOT)} and {png_path.relative_to(ROOT)}")
+
+
+def fig1_prevalence_rates():
+    rows = [
+        ("overall_union", "Any family (union)", NEUTRAL),
+        ("se", "Spherical equivalent", SKY),
+        ("diag_2x2", "Diagnostic 2×2", ORANGE),
+        ("bland_altman", "Bland–Altman LoA", GREEN),
+    ]
+    fig = plt.figure(figsize=(WIDTH, 2.10))
+    ax = add_axes_inches(fig, 1.45, 0.46, 5.20, 1.54)
+    for y, (name, _, color) in enumerate(rows):
+        rate = families[name]["rate"]
+        ax.barh(y, rate["pct"], height=0.56, color=color, edgecolor=BLACK, linewidth=0.6, zorder=2)
+        ax.errorbar(
+            rate["pct"], y, xerr=[[rate["pct"] - rate["ci_lo"]], [rate["ci_hi"] - rate["pct"]]],
+            fmt="none", ecolor=BLACK, elinewidth=1.0, capsize=3, capthick=1.0, zorder=3,
+        )
+        ax.text(rate["ci_hi"] + 1.2, y, f"{rate['pct_1d']}% ({rate['k']}/{rate['n']})", ha="left", va="center")
+    ax.set_yticks(range(len(rows)))
+    ax.set_yticklabels([label for _, label, _ in rows])
+    ax.tick_params(axis="y", length=0)
+    ax.set_ylim(len(rows) - 0.5, -0.5)
+    ax.set_xlim(0, 52)
+    ax.set_xticks([0, 10, 20, 30, 40, 50])
+    ax.set_xlabel("Retained papers with at least one rounding-impossible contradiction (%)")
+    add_grid(ax, "x")
+    save(fig, "fig1_prevalence_rates")
+
+
+def fig2_grim2x2_dor():
+    by_case = {case["case_id"].removeprefix("Case "): paper for case, paper in zip(cases["diag_2x2"], diag)}
+    opposite = [paper for paper in diag if paper["opposite_side_of_dor_1"]]
+    same = [paper for paper in diag if not paper["opposite_side_of_dor_1"]]
+    same_style = dict(linestyle="none", marker="o", markersize=5, markerfacecolor=ORANGE, markeredgecolor=BLACK,
+                      markeredgewidth=0.5)
+    opposite_style = dict(linestyle="none", marker="D", markersize=5.2, markerfacecolor=VERMILLION,
+                          markeredgecolor=BLACK, markeredgewidth=0.5)
+    threshold_style = dict(linestyle="--", linewidth=0.9, color=BLUE)
+
+    fig = plt.figure(figsize=(WIDTH, 3.20))
+    fig.legend(
+        handles=[
+            Line2D([], [], label=f"DORs on the same side of 1 ({len(same)} papers)", **same_style),
+            Line2D([], [], label=f"On opposite sides ({len(opposite)} papers)", **opposite_style),
+            Line2D([], [], label="Materiality thresholds", **threshold_style),
+        ],
+        loc="center", bbox_to_anchor=(0.5, 3.08 / 3.20), ncol=3, frameon=False, handlelength=1.8, handletextpad=0.4,
+        columnspacing=1.4, borderpad=0,
+    )
+
+    # (a) Odds ratios implied by the two metric pairs, one worst-case row per paper.
+    low, high = 0.05, 500.0
+    ax = add_axes_inches(fig, 0.55, 0.48, 2.70, 2.20)
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    ax.fill_between([low, 1.0], 1.0, high, color=QUADRANT_TINT, linewidth=0, zorder=0)
+    ax.fill_between([1.0, high], low, 1.0, color=QUADRANT_TINT, linewidth=0, zorder=0)
+    ax.plot([low, high], [low, high], color=BLACK, linewidth=0.9, zorder=2)
+    ax.axhline(1.0, linestyle=":", linewidth=0.8, color=BLACK, zorder=1)
+    ax.axvline(1.0, linestyle=":", linewidth=0.8, color=BLACK, zorder=1)
+
+    def in_range(paper):
+        return all(low <= paper[key] <= high for key in ("dor_sens_spec", "dor_ppv_npv"))
+
+    for group, style in ((same, same_style), (opposite, opposite_style)):
+        shown = [paper for paper in group if in_range(paper)]
+        ax.plot([paper["dor_sens_spec"] for paper in shown], [paper["dor_ppv_npv"] for paper in shown], zorder=4, **style)
+    for case_id, offset, align in (("B2-2X2-01", 6, "left"), ("B2-2X2-06", -6, "right")):
+        paper = by_case[case_id]
+        ax.annotate(case_id, (paper["dor_sens_spec"], paper["dor_ppv_npv"]), xytext=(offset, 0),
+                    textcoords="offset points", ha=align, va="center", fontsize=8.5, zorder=5)
+    beyond = [paper for paper in diag if not in_range(paper)]
+    if beyond:
+        points = ", ".join(f"({paper['dor_sens_spec']:,.0f}, {paper['dor_ppv_npv']:,.0f})" for paper in beyond)
+        noun = "paper" if len(beyond) == 1 else "papers"
+        ax.text(0.355, 0.98, f"{len(beyond)} {noun} beyond axes:\n{points}", transform=ax.transAxes,
+                ha="left", va="top", fontsize=8.5, linespacing=1.15, zorder=5)
+    ax.text(math.sqrt(low), 18, "Opposite\nsides of 1", ha="center", va="center", fontsize=8.5, linespacing=1.15)
+    ax.text(math.sqrt(high), 0.45, "Opposite sides of 1", ha="center", va="center", fontsize=8.5)
+    ax.text(0.85, 0.075, "Identity", ha="right", va="center", fontsize=8.5)
+    ax.set_xlim(low, high)
+    ax.set_ylim(low, high)
+    ticks = [0.1, 1, 10, 100]
+    ax.set_xticks(ticks)
+    ax.set_xticklabels([f"{tick:g}" for tick in ticks])
+    ax.set_yticks(ticks)
+    ax.set_yticklabels([f"{tick:g}" for tick in ticks])
+    ax.xaxis.set_minor_formatter(NullFormatter())
+    ax.yaxis.set_minor_formatter(NullFormatter())
+    ax.tick_params(which="minor", length=0)
+    ax.set_xlabel("DOR from sensitivity and specificity")
+    ax.set_ylabel("DOR from PPV and NPV")
+    ax.set_title("(a) Implied odds ratios, worst row per paper")
+
+    # (b) Severity of every flagged paper. Coordinates are square roots, so papers near zero stay visible.
+    ax = add_axes_inches(fig, 4.00, 0.48, 2.65, 2.20)
+    x_max, y_max = 4.0, 8.7
+    for value in SHIFT_THRESHOLDS:
+        ax.axvline(math.sqrt(value), zorder=1, **threshold_style)
+        ax.text(math.sqrt(value) + 0.05, y_max - 0.05, f"{value:g} pp", ha="left", va="top", fontsize=8.5)
+    for value in NPV_THRESHOLDS:
+        ax.axhline(math.sqrt(value), zorder=1, **threshold_style)
+        ax.text(x_max - 0.03, math.sqrt(value) + 0.07, f"{value:g} pp", ha="right", va="bottom", fontsize=8.5)
+
+    def position(paper):
+        return math.sqrt(paper["min_uniform_shift_pp"]), math.sqrt(abs(paper["implied_npv_signed_gap_pp"]))
+
+    for group, style in ((same, same_style), (opposite, opposite_style)):
+        points = [position(paper) for paper in group]
+        ax.plot([x for x, _ in points], [y for _, y in points], zorder=4, **style)
+    for case_id, offset, align in (("B2-2X2-01", -6, "right"), ("B2-2X2-02", 6, "left")):
+        ax.annotate(case_id, position(by_case[case_id]), xytext=(offset, 0), textcoords="offset points",
+                    ha=align, va="center", fontsize=8.5, zorder=5)
+    # These two cases have close neighbors, so their labels sit to the right with leader lines.
+    for case_id, label_y in (("B2-2X2-04", 4.32), ("B2-2X2-06", 3.55)):
+        ax.annotate(case_id, position(by_case[case_id]), xytext=(2.46, label_y), textcoords="data",
+                    ha="left", va="center", fontsize=8.5, zorder=5,
+                    arrowprops=dict(arrowstyle="-", linewidth=0.6, color=BLACK, shrinkA=1, shrinkB=3, relpos=(0, 0.5)))
+    below = sum(
+        paper["min_uniform_shift_pp"] < min(SHIFT_THRESHOLDS)
+        and abs(paper["implied_npv_signed_gap_pp"]) < min(NPV_THRESHOLDS)
+        for paper in diag
+    )
+    ax.text(2.46, 1.05, f"{below} papers below\nevery threshold", ha="left", va="center", fontsize=8.5, linespacing=1.15)
+    x_ticks, y_ticks = [0, 1, 2, 5, 10], [0, 5, 10, 20, 40, 60]
+    ax.set_xticks([math.sqrt(tick) for tick in x_ticks])
+    ax.set_xticklabels([str(tick) for tick in x_ticks])
+    ax.set_yticks([math.sqrt(tick) for tick in y_ticks])
+    ax.set_yticklabels([str(tick) for tick in y_ticks])
+    ax.set_xlim(-0.12, x_max)
+    ax.set_ylim(-0.25, y_max)
+    ax.set_xlabel("Minimum uniform shift (pp)")
+    ax.set_ylabel("|Implied − printed NPV| (pp)")
+    ax.set_title(f"(b) Severity, square-root axes ({len(diag)} papers)")
+    save(fig, "fig2_grim2x2_dor")
+
+
+def fig3_se_and_ba_severity():
+    fig = plt.figure(figsize=(WIDTH, 2.72))
+
+    # (a) Spherical-equivalent excess, with values above the cap collected in the last bin.
+    cap, width = 2.0, 0.125
+    ax = add_axes_inches(fig, 0.50, 0.48, 2.75, 1.96)
+    edges = [i * width for i in range(int(cap / width) + 1)]
+    ax.hist([min(value, cap) for value in se_excess], bins=edges, color=SKY, edgecolor=BLACK, linewidth=0.6, zorder=2)
+    counts = (material["se_excess_ge_025D_secondary"], material["se_excess_ge_050D"])
+    for threshold, count, color in zip(SE_THRESHOLDS, counts, (BLUE, VERMILLION)):
+        ax.axvline(threshold, linestyle="--", linewidth=1.1, color=color, zorder=3,
+                   label=f"≥{threshold:.2f} D ({count} papers)")
+    capped = sorted(value for value in se_excess if value > cap)
+    ax.annotate(
+        f"{len(capped)} papers beyond {cap:.1f} D\n(" + " and ".join(f"{two_decimals(value)} D" for value in capped) + ")",
+        xy=(cap - width / 2, len(capped) + 0.2), xytext=(cap, 7.6), ha="right", va="center", linespacing=1.15,
+        arrowprops=dict(arrowstyle="-|>", linewidth=0.6, color=BLACK, mutation_scale=7, shrinkA=1, shrinkB=0,
+                        relpos=(0.93, 0)),
+    )
+    ax.set_xlim(0, cap + 0.04)
+    ax.set_xticks([0, 0.5, 1.0, 1.5, 2.0])
+    ax.set_xticklabels(["0", "0.5", "1.0", "1.5", "≥2.0"])
+    ax.set_ylim(0, 23)
+    ax.set_yticks([0, 5, 10, 15, 20])
+    ax.set_xlabel("Minimum SE excess beyond rounding (D)")
+    ax.set_ylabel("Flagged papers")
+    ax.set_title(f"(a) Spherical-equivalent excess ({len(se_excess)} papers)")
+    add_grid(ax)
+    ax.legend(loc="upper right", frameon=False, handlelength=1.8, handletextpad=0.5, borderaxespad=0.2, borderpad=0)
+
+    # (b) Implied Bland-Altman ratio. The band label sits above every bar.
+    ax = add_axes_inches(fig, 3.90, 0.48, 2.75, 1.96)
+    edges = [i * 0.25 for i in range(18)]
+    ax.axvspan(K_LO, K_HI, color=BAND_TINT, linewidth=0, zorder=0)
+    ax.hist(ba_k, bins=edges, color=GREEN, edgecolor=BLACK, linewidth=0.6, zorder=2)
+    ax.text((K_LO + K_HI) / 2, 2.58, f"Admissible multiplier\nk = {K_LO:.2f} to {K_HI:.2f}", ha="center", va="center",
+            linespacing=1.15, zorder=4)
+    ax.set_xlim(0, edges[-1])
+    ax.set_xticks([0, 1, 2, 3, 4])
+    ax.set_ylim(0, 3)
+    ax.set_yticks([0, 1, 2])
+    ax.set_xlabel("Implied ratio, (upper − lower) / (2 SD)")
+    ax.set_ylabel("Flagged papers")
+    ax.set_title(f"(b) Bland–Altman ratio ({len(ba_k)} of {len(ba_asym)} papers)")
+    add_grid(ax)
+    save(fig, "fig3_se_and_ba_severity")
+
+
+def fig4_circular_axis_witness():
+    """Double-angle plot of two equal-magnitude eyes. One data unit is one inch."""
+    axes_deg = (5.0, 175.0)
+    height = 2.70
+    unit = [(math.cos(math.radians(2 * a)), math.sin(math.radians(2 * a))) for a in axes_deg]
+    vector_mean = (sum(x for x, _ in unit) / len(unit), sum(y for _, y in unit) / len(unit))
+    vector_axis = round(math.degrees(math.atan2(vector_mean[1], vector_mean[0])) / 2, 6) % 180
+    naive_axis = sum(axes_deg) / len(axes_deg)
+    naive = (math.cos(math.radians(2 * naive_axis)), math.sin(math.radians(2 * naive_axis)))
+    require(close(vector_axis, 0.0, 1e-6) and close(naive_axis, 90.0, 1e-9), "circular-axis witness")
+
+    fig = plt.figure(figsize=(WITNESS_WIDTH, height))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set_xlim(-WITNESS_WIDTH / 2, WITNESS_WIDTH / 2)
+    ax.set_ylim(-height / 2, height / 2)
+    ax.set_aspect("equal")
+    ax.axis("off")
+
+    ax.add_patch(Circle((0, 0), 1.0, facecolor="none", edgecolor=BLACK, linewidth=0.8, zorder=2))
+    ax.add_patch(Circle((0, 0), 0.5, facecolor="none", edgecolor=GRID, linewidth=0.5, linestyle="--", alpha=0.5, zorder=1))
+    for angle in range(0, 180, 45):
+        x, y = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+        ax.plot([-x, x], [-y, y], linestyle="--", linewidth=0.5, color=GRID, alpha=0.5, zorder=1)
+
+    def arrow(tip, color, linewidth, linestyle="-"):
+        ax.annotate("", xy=tip, xytext=(0, 0), zorder=4,
+                    arrowprops=dict(arrowstyle="-|>", color=color, linewidth=linewidth, linestyle=linestyle,
+                                    mutation_scale=10, shrinkA=0, shrinkB=0))
+
+    for tip in unit:
+        arrow(tip, BLUE, 1.5)
+    arrow(vector_mean, GREEN, 2.0)
+    arrow(naive, VERMILLION, 2.0, "--")
+
+    # Labels stay outside the circle. Thin leader lines join the two eyes to their arrow tips.
+    label_x = 1.24
+    for number, (axis, tip, label_y) in enumerate(zip(axes_deg, unit, (0.58, -0.58)), start=1):
+        ax.text(label_x, label_y, f"Eye {number}: axis {axis:.0f}°\n(2θ = {2 * axis:.0f}°)", ha="left", va="center",
+                linespacing=1.2)
+        ax.plot([1.03 * tip[0], label_x - 0.04], [1.03 * tip[1], label_y], linewidth=0.6, color=BLACK, zorder=3)
+    ax.text(label_x, 0, f"Thibos vector mean:\naxis {vector_axis:.0f}° (2θ = {2 * vector_axis:.0f}°)", ha="left",
+            va="center", linespacing=1.2)
+    ax.text(-label_x + 0.10, 0, f"Arithmetic mean:\naxis {naive_axis:.0f}° (2θ = {2 * naive_axis:.0f}°)", ha="right",
+            va="center", linespacing=1.2)
+    ax.text(0, 1.08, "2θ = 90°", ha="center", va="bottom")
+    ax.text(0, -1.08, "2θ = 270°", ha="center", va="top")
+    save(fig, "fig4_circular_axis_witness")
+
+
+if __name__ == "__main__":
+    check_receipts()
+    fig1_prevalence_rates()
+    fig2_grim2x2_dor()
+    fig3_se_and_ba_severity()
+    fig4_circular_axis_witness()
