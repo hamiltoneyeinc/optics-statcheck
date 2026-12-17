@@ -9,6 +9,7 @@ Figure 4 is a mathematical witness and uses no corpus data.
 import json
 import math
 import re
+from collections import Counter
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
@@ -115,14 +116,6 @@ def wilson_bounds_pct(k, n, z=1.959963984540054):
     return p * 100.0, max(0.0, center - half) * 100.0, min(1.0, center + half) * 100.0
 
 
-def pop_matching(pool, target, tolerance, label):
-    for idx, value in enumerate(pool):
-        if close(value, target, tolerance):
-            pool.pop(idx)
-            return
-    require(False, label)
-
-
 def check_receipts():
     """Stop if figure_distributions.json, b2_results.json, and paper_data.json disagree, or if any leaks an identifier."""
     for path in (RESULTS_PATH, DIST_PATH, PAPER_DATA_PATH):
@@ -136,19 +129,20 @@ def check_receipts():
         require(rate["n"] == families[name]["retained_n"], f"{name}: retained count")
         require(0 <= rate["k"] <= rate["n"] and rate["n"] > 0, f"{name}: valid k/n bounds")
         pct, ci_lo, ci_hi = wilson_bounds_pct(rate["k"], rate["n"])
-        require(close(pct, rate["pct"], 1e-4), f"{name}: rate")
-        require(close(ci_lo, rate["ci_lo"], 1e-4), f"{name}: Wilson ci_lo")
-        require(close(ci_hi, rate["ci_hi"], 1e-4), f"{name}: Wilson ci_hi")
-        require(rate["pct_1d"] == f"{rate['pct']:.1f}", f"{name}: formatted pct_1d")
-        require(rate["ci_1d"] == f"{rate['ci_lo']:.1f}%\u2013{rate['ci_hi']:.1f}%", f"{name}: formatted ci_1d")
+        require(close(round(pct, 4), rate["pct"], 1e-9), f"{name}: rate")
+        require(close(round(ci_lo, 4), rate["ci_lo"], 1e-9), f"{name}: Wilson ci_lo")
+        require(close(round(ci_hi, 4), rate["ci_hi"], 1e-9), f"{name}: Wilson ci_hi")
+        require(rate["pct_1d"] == f"{pct:.1f}", f"{name}: formatted pct_1d")
+        require(rate["ci_1d"] == f"{ci_lo:.1f}%\u2013{ci_hi:.1f}%", f"{name}: formatted ci_1d")
         require(pdata[f"{prefix}_k"] == rate["k"], f"paper_data {prefix}_k")
         require(pdata[f"{prefix}_n"] == rate["n"], f"paper_data {prefix}_n")
         require(pdata[f"{prefix}_pct"] == rate["pct_1d"], f"paper_data {prefix}_pct")
         require(pdata[f"{prefix}_ci"] == rate["ci_1d"], f"paper_data {prefix}_ci")
 
-    # Top-8 pseudonymized case list cardinality.
-    for family_key in ("se", "diag_2x2", "bland_altman"):
-        require(len(cases[family_key]) == 8, f"published {family_key} top-8 case count")
+    # Top-8 pseudonymized case list cardinality and ordered identifiers.
+    for family_key, tag in (("se", "SE"), ("diag_2x2", "2X2"), ("bland_altman", "BA")):
+        expected_ids = [f"Case B2-{tag}-{i:02d}" for i in range(1, 9)]
+        require([case["case_id"] for case in cases[family_key]] == expected_ids, f"published {family_key} top-8 case_ids")
 
     # Spherical equivalent.
     require(len(se_excess) == families["se"]["hard_unsat_k"], "number of flagged SE papers")
@@ -179,7 +173,7 @@ def check_receipts():
             require(close(paper[key], case[key], 0.005), f"{case['case_id']}: {key}")
         require(paper["opposite_side_of_dor_1"] == case["opposite_side_of_dor_1"], case["case_id"])
 
-    # Bland-Altman limits of agreement.
+    # Bland-Altman limits of agreement (exact order-independent multiset matching at finalizer precision).
     require(len(ba_asym) == families["bland_altman"]["hard_unsat_k"], "number of flagged Bland-Altman papers")
     ba_null_cases = sum(1 for case in cases["bland_altman"] if case["implied_k"] is None)
     require(
@@ -187,45 +181,86 @@ def check_receipts():
         "finite implied ratios <= flagged BA papers minus null-ratio published cases",
     )
     require(count_at_least(ba_asym, ASYM_THRESHOLD) == material["ba_rel_asym_ge_25pct"], "asymmetries >= 25%")
-    below_one = sorted(value for value in ba_k if value < 1)
+    below_one = sorted(value for value in ba_k if value < 1.0)
     require(len(below_one) == material["ba_k_lt_1_excl_malformed"], "implied ratios below 1")
     require(len(material["ba_k_lt_1_values"]) == len(below_one), "ba_k_lt_1_values length")
     for value, stored in zip(below_one, material["ba_k_lt_1_values"]):
-        require(close(value, stored, 0.0005), "implied ratios below 1")
+        require(close(round(value, 3), stored, 1e-9), "implied ratios below 1")
     expected_ba_k_min = f"{below_one[0]:.3f}" if below_one else "N/A"
     expected_ba_k_max = f"{below_one[-1]:.3f}" if below_one else "N/A"
     require(pdata["ba_k_min_val"] == expected_ba_k_min, "paper_data ba_k_min_val")
     require(pdata["ba_k_max_val"] == expected_ba_k_max, "paper_data ba_k_max_val")
-    remaining_asym = list(ba_asym)
-    remaining_k = list(ba_k)
-    for case in cases["bland_altman"]:
-        pop_matching(remaining_asym, case["relative_asym_pct_of_halfwidth"], 0.05, f"{case['case_id']}: asym match")
-        if case["implied_k"] is not None:
-            pop_matching(remaining_k, case["implied_k"], 0.0005, f"{case['case_id']}: implied_k match")
 
-    # Materiality reconciliation and synchronization with paper/paper_data.json.
+    asym_avail = Counter(round(value, 1) for value in ba_asym)
+    asym_pub = Counter(round(case["relative_asym_pct_of_halfwidth"], 1) for case in cases["bland_altman"])
+    require(all(asym_avail[key] >= cnt for key, cnt in asym_pub.items()), "BA published asymmetries subset of ba_asym")
+
+    k_avail_lt1 = Counter(round(value, 3) for value in ba_k if value < 1.0)
+    k_avail_ge1 = Counter(round(value, 3) for value in ba_k if value >= 1.0)
+    k_avail = k_avail_lt1 + k_avail_ge1
+    k_pub = Counter(round(case["implied_k"], 3) for case in cases["bland_altman"] if case["implied_k"] is not None)
+    require(all(k_avail[key] >= cnt for key, cnt in k_pub.items()), "BA published implied_k subset of ba_k")
+
+    # Exact BA overlap feasibility across published cases (handling 4-decimal ratios that round to 1.000)
+    # and unpublished remaining-paper pigeonhole capacity.
+    n_unpub = len(ba_asym) - len(cases["bland_altman"])
+    unpub_finite_k = len(ba_k) - sum(1 for case in cases["bland_altman"] if case["implied_k"] is not None)
     pub_ba_asym = sum(1 for case in cases["bland_altman"] if case["relative_asym_pct_of_halfwidth"] >= ASYM_THRESHOLD)
-    pub_ba_k = sum(1 for case in cases["bland_altman"] if case["implied_k"] is not None and case["implied_k"] < 1)
-    pub_ba_overlap = sum(
+    unpub_ba_asym = material["ba_rel_asym_ge_25pct"] - pub_ba_asym
+    require(0 <= unpub_ba_asym <= n_unpub, "unpublished BA asymmetry count bounds")
+
+    strict_pub_k_hi = sum(
         1
         for case in cases["bland_altman"]
         if case["relative_asym_pct_of_halfwidth"] >= ASYM_THRESHOLD
         and case["implied_k"] is not None
-        and case["implied_k"] < 1
+        and round(case["implied_k"], 3) < 1.0
     )
-    unpub_ba_asym = material["ba_rel_asym_ge_25pct"] - pub_ba_asym
-    unpub_ba_k = material["ba_k_lt_1_excl_malformed"] - pub_ba_k
-    require(unpub_ba_asym >= 0 and unpub_ba_k >= 0, "published BA materiality counts <= totals")
-    max_feasible_ba_overlap = min(
-        material["ba_rel_asym_ge_25pct"],
-        material["ba_k_lt_1_excl_malformed"],
-        pub_ba_overlap + unpub_ba_asym,
-        pub_ba_overlap + unpub_ba_k,
+    strict_pub_k_lo = sum(
+        1
+        for case in cases["bland_altman"]
+        if case["relative_asym_pct_of_halfwidth"] < ASYM_THRESHOLD
+        and case["implied_k"] is not None
+        and round(case["implied_k"], 3) < 1.0
     )
-    require(
-        pub_ba_overlap <= material["ba_within_overlap"] <= max_feasible_ba_overlap,
-        "BA material overlap feasible bounds",
+    eq1_pub_hi = sum(
+        1
+        for case in cases["bland_altman"]
+        if case["relative_asym_pct_of_halfwidth"] >= ASYM_THRESHOLD
+        and case["implied_k"] is not None
+        and round(case["implied_k"], 3) == 1.0
     )
+    eq1_pub_lo = sum(
+        1
+        for case in cases["bland_altman"]
+        if case["relative_asym_pct_of_halfwidth"] < ASYM_THRESHOLD
+        and case["implied_k"] is not None
+        and round(case["implied_k"], 3) == 1.0
+    )
+    avail_eq1_lt1 = k_avail_lt1[1.0]
+    avail_eq1_ge1 = k_avail_ge1[1.0]
+    overlap_feasible = False
+    for x_hi in range(eq1_pub_hi + 1):
+        for x_lo in range(eq1_pub_lo + 1):
+            if x_hi + x_lo > avail_eq1_lt1:
+                continue
+            if (eq1_pub_hi - x_hi) + (eq1_pub_lo - x_lo) > avail_eq1_ge1:
+                continue
+            pub_k = strict_pub_k_hi + strict_pub_k_lo + x_hi + x_lo
+            pub_ov = strict_pub_k_hi + x_hi
+            unpub_k = material["ba_k_lt_1_excl_malformed"] - pub_k
+            if not (0 <= unpub_k <= unpub_finite_k):
+                continue
+            unpub_ov = material["ba_within_overlap"] - pub_ov
+            unpub_ov_lo = max(0, unpub_ba_asym + unpub_k - n_unpub)
+            unpub_ov_hi = min(unpub_ba_asym, unpub_k)
+            if unpub_ov_lo <= unpub_ov <= unpub_ov_hi:
+                overlap_feasible = True
+                break
+        if overlap_feasible:
+            break
+    require(overlap_feasible, "BA material overlap feasible bounds")
+
     ba_union = material["ba_rel_asym_ge_25pct"] + material["ba_k_lt_1_excl_malformed"] - material["ba_within_overlap"]
     require(material["ba_material_union"] == ba_union, "BA material union reconciliation")
     require(material["cross_family_material_overlap"] >= 0, "cross-family material overlap")
