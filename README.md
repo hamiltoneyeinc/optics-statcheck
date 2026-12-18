@@ -12,9 +12,14 @@ Christopher Hamilton, O.D. (ORCID [0009-0007-5367-8615](https://orcid.org/0009-0
 
 ## Summary
 
+We checked 244 open-access eye-care studies whose published tables could be tested mathematically. In 60 of them (24.6%, nominal 95% Wilson CI 19.6%–30.4%), at least one set of printed values cannot all be true under exact arithmetic. The check cannot tell which value is wrong, and it does not show misconduct or clinical harm.
+
+- **Denominator.** The 244 studies are what remains of 2,069 PubMed Central Open Access articles retrieved on December 10, 2026. Of these, 1,939 are eligible primary eye-care studies, 305 contain tables the parser can test, and 244 remain after methodological exclusions. The 24.6% rate describes those 244 studies. It does not describe the eye-care literature as a whole.
+- **Interpretation limits.** The positive predictive value of a flag across the corpus was not estimated. Each flag assumes that the compared cells share one sample. Public outputs are pseudonymized until the authors have been contacted.
+
 Optics Statcheck tests whether the numbers printed in an eye-care table can all be true at once. It flags a table only when no values inside the printed rounding intervals can satisfy the governing law. It covers spherical equivalent, 2×2 diagnostic accuracy, and Bland–Altman limits of agreement (LoA). It also screens tables for circular astigmatism axis headers printed with `mean ± SD` formatting.
 
-- **Nearly one in four checked papers contains a contradiction.** At least one rounding-impossible contradiction appears in 60/244 retained primary papers (24.6%, nominal 95% Wilson CI 19.6%–30.4%).
+- **Flags by check family.** The 60 flagged papers divide as follows.
 
   | Check family | Flagged / retained papers | Rate |
   |---|---|---|
@@ -47,6 +52,7 @@ Optics Statcheck tests whether the numbers printed in an eye-care table can all 
 - **What was not measured.** The corpus-wide positive predictive value was not estimated. The Wilson intervals are nominal and do not describe all published eye research.
 - **Pseudonymized cases.** Public outputs (`paper/paper.pdf`, `results/b2_results.json`, `results/figure_distributions.json`) use pseudonymized or anonymous values. Raw XML witnesses are held privately, pending direct courtesy verification with the authors before any public naming.
 - **Interests and privacy.** The author is a practicing optometrist and clinic owner, received no external funding, and has no affiliation with FormalGen. The study used no protected health information, and no IRB review was required.
+- **AI assistance.** AI tools assisted with software implementation, verification scripting, and manuscript preparation. Every reported result passed independent deterministic checks, and the author takes full responsibility for all claims.
 
 ## Reproduce
 
